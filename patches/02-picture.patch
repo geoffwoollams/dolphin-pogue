@@ -1,0 +1,237 @@
+diff --git a/Source/Core/Core/HW/CPU.cpp b/Source/Core/Core/HW/CPU.cpp
+index abd632d66c..56cf3d6fd4 100644
+--- a/Source/Core/Core/HW/CPU.cpp
++++ b/Source/Core/Core/HW/CPU.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "Core/HW/CPU.h"
+ 
++#include "core.h"
++
+ #include <condition_variable>
+ #include <mutex>
+ #include <queue>
+@@ -21,6 +23,7 @@
+ #include "Core/System.h"
+ #include "Core/TimePlayed.h"
+ #include "VideoCommon/Fifo.h"
++#include "VideoCommon/Present.h"
+ 
+ namespace CPU
+ {
+@@ -159,6 +162,8 @@ void CPUManager::Run()
+         ExecutePendingJobs(state_lock);
+         CPUThreadConfigCallback::CheckForConfigChanges();
+         state_lock.unlock();
++        if (!m_state_paused_and_locked && !m_system.IsDualCoreMode() && pogue::WantsRedraw())
++          g_presenter->Redraw();
+         if (GDBStub::IsActive() && GDBStub::HasControl())
+         {
+           if (!GDBStub::JustConnected())
+@@ -248,6 +253,12 @@ void CPUManager::Stop()
+   FlushStepSyncEventLocked();
+ }
+ 
++void CPUManager::WakeToRedraw()
++{
++  std::lock_guard state_lock(m_state_change_lock);
++  m_state_cpu_cvar.notify_one();
++}
++
+ bool CPUManager::IsStepping() const
+ {
+   return m_state == State::Stepping;
+diff --git a/Source/Core/Core/HW/CPU.h b/Source/Core/Core/HW/CPU.h
+index 1cd5905d40..c6b2a5759a 100644
+--- a/Source/Core/Core/HW/CPU.h
++++ b/Source/Core/Core/HW/CPU.h
+@@ -78,6 +78,7 @@ public:
+   // Shorthand for GetState() == State::Stepping.
+   // WARNING: State::PowerDown will return false, not just State::Running.
+   bool IsStepping() const;
++  void WakeToRedraw();
+ 
+   // Get current CPU Thread State
+   State GetState() const;
+diff --git a/Source/Core/VideoCommon/Fifo.cpp b/Source/Core/VideoCommon/Fifo.cpp
+index d396d318c9..7e93b2af00 100644
+--- a/Source/Core/VideoCommon/Fifo.cpp
++++ b/Source/Core/VideoCommon/Fifo.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "VideoCommon/Fifo.h"
+ 
++#include "core.h"
++
+ #include <atomic>
+ #include <cstring>
+ 
+@@ -27,6 +29,8 @@
+ #include "VideoCommon/CommandProcessor.h"
+ #include "VideoCommon/DataReader.h"
+ #include "VideoCommon/FramebufferManager.h"
++#include "Core/HW/CPU.h"
++#include "VideoCommon/Present.h"
+ #include "VideoCommon/OpcodeDecoding.h"
+ #include "VideoCommon/VertexLoaderManager.h"
+ #include "VideoCommon/VertexManagerBase.h"
+@@ -297,6 +301,9 @@ void FifoManager::RunGpuLoop()
+         // Run events from the CPU thread.
+         AsyncRequests::GetInstance()->PullEvents();
+ 
++        if (pogue::WantsRedraw())
++          g_presenter->Redraw();
++
+         // Do nothing while paused
+         if (!m_emu_running_state.IsSet())
+           return;
+@@ -395,6 +402,14 @@ void FifoManager::RunGpuLoop()
+       100);
+ }
+ 
++void FifoManager::Redraw()
++{
++  if (m_system.IsDualCoreMode())
++    m_gpu_mainloop.Wakeup();
++  else
++    m_system.GetCPU().WakeToRedraw();
++}
++
+ void FifoManager::FlushGpu()
+ {
+   if (!m_system.IsDualCoreMode() || m_use_deterministic_gpu_thread)
+diff --git a/Source/Core/VideoCommon/Fifo.h b/Source/Core/VideoCommon/Fifo.h
+index 2afa110532..6794fd26ed 100644
+--- a/Source/Core/VideoCommon/Fifo.h
++++ b/Source/Core/VideoCommon/Fifo.h
+@@ -71,6 +71,8 @@ public:
+   void FlushGpu();
+   void RunGpu();
+   void GpuMaySleep();
++  // Any thread, while there is a video backend: pogue::WantsRedraw is asked again soon.
++  void Redraw();
+   void RunGpuLoop();
+   void ExitGpuLoop();
+   void EmulatorState(bool running);
+diff --git a/Source/Core/VideoCommon/FrameDumper.cpp b/Source/Core/VideoCommon/FrameDumper.cpp
+index 8bb98833f2..3aaa19bf48 100644
+--- a/Source/Core/VideoCommon/FrameDumper.cpp
++++ b/Source/Core/VideoCommon/FrameDumper.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "VideoCommon/FrameDumper.h"
+ 
++#include "core.h"
++
+ #include "Common/Assert.h"
+ #include "Common/FileUtil.h"
+ #include "Common/Image.h"
+@@ -226,8 +228,7 @@ void FrameDumper::FrameDumpThreadFunc()
+     {
+       std::lock_guard<std::mutex> lk(m_screenshot_lock);
+ 
+-      if (DumpFrameToPNG(frame, m_screenshot_name))
+-        OSD::AddMessage("Screenshot saved to " + m_screenshot_name);
++      pogue::PictureWritten(m_screenshot_name, DumpFrameToPNG(frame, m_screenshot_name));
+ 
+       // Reset settings
+       m_screenshot_name.clear();
+diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Present.cpp
+index 41d05f3652..acbe8bf0a4 100644
+--- a/Source/Core/VideoCommon/Present.cpp
++++ b/Source/Core/VideoCommon/Present.cpp
+@@ -108,6 +108,7 @@ Presenter::~Presenter()
+ {
+   // Disable ControllerInterface's aspect ratio adjustments so mapping dialog behaves normally.
+   g_controller_interface.SetAspectRatioAdjustment(1);
++  pogue::EndDrawing();
+ }
+ 
+ bool Presenter::Initialize()
+@@ -219,6 +220,10 @@ void Presenter::ViSwap(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height,
+ 
+     video_events.after_present_event.Trigger(present_info);
+   }
++  else if (pogue::WantsRedraw())
++  {
++    Redraw();
++  }
+ }
+ 
+ void Presenter::ImmediateSwap(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height)
+@@ -742,9 +747,10 @@ void Presenter::UpdateDrawRectangle()
+     g_Config.fAspectRatioHackH = 1;
+   }
+ 
+-  // The rendering window size
++  // The rendering window size, less what is above the picture
++  const int top = std::min(pogue::Top(), m_backbuffer_height - 1);
+   const float win_width = static_cast<float>(m_backbuffer_width);
+-  const float win_height = static_cast<float>(m_backbuffer_height);
++  const float win_height = static_cast<float>(m_backbuffer_height - top);
+   const float win_aspect_ratio = win_width / win_height;
+ 
+   // FIXME: this breaks at very low widget sizes
+@@ -810,7 +816,8 @@ void Presenter::UpdateDrawRectangle()
+   }
+ 
+   m_target_rectangle.left = static_cast<int>(std::round(win_width / 2.0 - int_draw_width / 2.0));
+-  m_target_rectangle.top = static_cast<int>(std::round(win_height / 2.0 - int_draw_height / 2.0));
++  m_target_rectangle.top =
++      top + static_cast<int>(std::round(win_height / 2.0 - int_draw_height / 2.0));
+   m_target_rectangle.right = m_target_rectangle.left + int_draw_width;
+   m_target_rectangle.bottom = m_target_rectangle.top + int_draw_height;
+ }
+@@ -953,6 +960,8 @@ void Presenter::Present(PresentInfo* present_info)
+     if (backbuffer_bound)
+       m_onscreen_ui->DrawImGui();
+   }
++  if (backbuffer_bound)
++    pogue::DrawOver(m_backbuffer_width, m_backbuffer_height);
+ 
+   // Present to the window system.
+   {
+@@ -986,6 +995,13 @@ void Presenter::Present(PresentInfo* present_info)
+   g_gfx->EndUtilityDrawing();
+ }
+ 
++void Presenter::Redraw()
++{
++  Present();
++  ProcessFrameDumping(m_last_xfb_ticks);
++  g_frame_dumper->FlushFrameDump();
++}
++
+ TimePoint Presenter::GetUpdatedPresentationTime(TimePoint intended_presentation_time)
+ {
+   const auto now = Clock::now();
+diff --git a/Source/Core/VideoCommon/Present.h b/Source/Core/VideoCommon/Present.h
+index 91ba870967..3336faf6c5 100644
+--- a/Source/Core/VideoCommon/Present.h
++++ b/Source/Core/VideoCommon/Present.h
+@@ -6,6 +6,7 @@
+ #include "Common/Flag.h"
+ #include "Common/MathUtil.h"
+ 
++#include "core.h"
+ #include "VideoCommon/OnScreenUIKeyMap.h"
+ #include "VideoCommon/TextureCacheBase.h"
+ #include "VideoCommon/TextureConfig.h"
+@@ -42,6 +43,8 @@ public:
+   void SetNextSwapEstimatedTime(u64 ticks, TimePoint host_time);
+ 
+   void Present(PresentInfo* present_info = nullptr);
++  // Shows the last frame again, with what is drawn over it now.
++  void Redraw();
+   void ClearLastXfbId() { m_last_xfb_id = std::numeric_limits<u64>::max(); }
+ 
+   bool Initialize();
+@@ -93,7 +96,7 @@ public:
+   // This is called when the surface is resized (WX) or the window changes (Android).
+   void ChangeSurface(void* new_surface_handle);
+   void ResizeSurface();
+-  bool SurfaceResizedTestAndClear() { return m_surface_resized.TestAndClear(); }
++  bool SurfaceResizedTestAndClear() { return pogue::Resized() | m_surface_resized.TestAndClear(); }
+   bool SurfaceChangedTestAndClear() { return m_surface_changed.TestAndClear(); }
+   void* GetNewSurfaceHandle();
+ 

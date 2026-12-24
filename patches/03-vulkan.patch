@@ -1,0 +1,170 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/VKMain.cpp b/Source/Core/VideoBackends/Vulkan/VKMain.cpp
+index 6338e52e3d..145e699df8 100644
+--- a/Source/Core/VideoBackends/Vulkan/VKMain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKMain.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "VideoBackends/Vulkan/VideoBackend.h"
+ 
++#include "core.h"
++
+ #include "Common/Logging/LogManager.h"
+ #include "Common/MsgHandler.h"
+ 
+@@ -147,6 +149,7 @@ bool VideoBackend::Initialize(const WindowSystemInfo& wsi)
+   if (enable_surface)
+   {
+     surface = SwapChain::CreateVulkanSurface(instance, wsi);
++    pogue::SurfaceMade();
+     if (surface == VK_NULL_HANDLE)
+     {
+       PanicAlertFmt("Failed to create Vulkan surface.");
+@@ -238,6 +241,10 @@ bool VideoBackend::Initialize(const WindowSystemInfo& wsi)
+ 
+ void VideoBackend::Shutdown()
+ {
++  // The last frame may still be waiting for its turn on the submission thread, with what is about to
++  // be destroyed.
++  if (g_command_buffer_mgr)
++    g_command_buffer_mgr->WaitForWorkerThreadIdle();
+   if (g_vulkan_context)
+     vkDeviceWaitIdle(g_vulkan_context->GetDevice());
+ 
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+index 370e22d15c..89a3951f9f 100644
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "VideoBackends/Vulkan/VKSwapChain.h"
+ 
++#include "core.h"
++
+ #include <algorithm>
+ #include <cstdint>
+ 
+@@ -33,7 +35,10 @@ SwapChain::~SwapChain()
+ {
+   DestroySwapChainImages();
+   DestroySwapChain();
+-  DestroySurface();
++  // gamescope's part of Vulkan destroys the window's own surface along with this one, and then the
++  // desktop ends the connection. The program is about to end, and takes it along.
++  if (m_wsi.type != WindowSystemType::Wayland)
++    DestroySurface();
+ }
+ 
+ VkSurfaceKHR SwapChain::CreateVulkanSurface(VkInstance instance, const WindowSystemInfo& wsi)
+@@ -61,6 +66,29 @@ VkSurfaceKHR SwapChain::CreateVulkanSurface(VkInstance instance, const WindowSys
+   }
+ #endif
+ 
++#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
++  if (wsi.type == WindowSystemType::Wayland)
++  {
++    VkWaylandSurfaceCreateInfoKHR surface_create_info = {
++        VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR,  // VkStructureType               sType
++        nullptr,                                            // const void*                   pNext
++        0,                                                  // VkWaylandSurfaceCreateFlagsKHR flags
++        static_cast<wl_display*>(wsi.display_connection),   // wl_display*                   display
++        static_cast<wl_surface*>(wsi.render_surface)        // wl_surface*                   surface
++    };
++
++    VkSurfaceKHR surface;
++    VkResult res = vkCreateWaylandSurfaceKHR(instance, &surface_create_info, nullptr, &surface);
++    if (res != VK_SUCCESS)
++    {
++      LOG_VULKAN_ERROR(res, "vkCreateWaylandSurfaceKHR failed: ");
++      return VK_NULL_HANDLE;
++    }
++
++    return surface;
++  }
++#endif
++
+ #if defined(VK_USE_PLATFORM_XLIB_KHR)
+   if (wsi.type == WindowSystemType::X11)
+   {
+@@ -252,17 +280,17 @@ bool SwapChain::SelectPresentMode()
+     return true;
+   }
+ 
+-  // Prefer screen-tearing, if possible, for lowest latency.
+-  if (Common::Contains(present_modes, VK_PRESENT_MODE_IMMEDIATE_KHR))
++  // A new picture replaces one that still waits for the display: whole pictures, and no waiting.
++  if (Common::Contains(present_modes, VK_PRESENT_MODE_MAILBOX_KHR))
+   {
+-    m_present_mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
++    m_present_mode = VK_PRESENT_MODE_MAILBOX_KHR;
+     return true;
+   }
+ 
+-  // Use optimized-vsync above vsync.
+-  if (Common::Contains(present_modes, VK_PRESENT_MODE_MAILBOX_KHR))
++  // Without that, torn pictures rather than a game held up by the display.
++  if (Common::Contains(present_modes, VK_PRESENT_MODE_IMMEDIATE_KHR))
+   {
+-    m_present_mode = VK_PRESENT_MODE_MAILBOX_KHR;
++    m_present_mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+     return true;
+   }
+ 
+@@ -299,8 +327,11 @@ bool SwapChain::CreateSwapChain()
+   VkExtent2D size = surface_capabilities.currentExtent;
+   if (size.width == UINT32_MAX)
+   {
+-    size.width = std::max(g_presenter->GetBackbufferWidth(), 1);
+-    size.height = std::max(g_presenter->GetBackbufferHeight(), 1);
++    // A Wayland surface has the size of what is drawn on it.
++    int width = 1, height = 1;
++    pogue::WindowSize(&width, &height);
++    size.width = std::max(width, 1);
++    size.height = std::max(height, 1);
+   }
+   size.width = std::clamp(size.width, surface_capabilities.minImageExtent.width,
+                           surface_capabilities.maxImageExtent.width);
+diff --git a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
+index bd4c823e6a..c34873f330 100644
+--- a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
+@@ -357,6 +357,13 @@ bool VulkanContext::SelectInstanceExtensions(std::vector<const char*>* extension
+     return false;
+   }
+ #endif
++#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
++  if (wstype == WindowSystemType::Wayland &&
++      !AddExtension(VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME, true))
++  {
++    return false;
++  }
++#endif
+ #if defined(VK_USE_PLATFORM_XLIB_KHR)
+   if (wstype == WindowSystemType::X11 && !AddExtension(VK_KHR_XLIB_SURFACE_EXTENSION_NAME, true))
+   {
+diff --git a/Source/Core/VideoBackends/Vulkan/VulkanEntryPoints.inl b/Source/Core/VideoBackends/Vulkan/VulkanEntryPoints.inl
+index d716ce49d2..0c649e6b9a 100644
+--- a/Source/Core/VideoBackends/Vulkan/VulkanEntryPoints.inl
++++ b/Source/Core/VideoBackends/Vulkan/VulkanEntryPoints.inl
+@@ -44,6 +44,10 @@ VULKAN_INSTANCE_ENTRY_POINT(vkCreateWin32SurfaceKHR, false)
+ VULKAN_INSTANCE_ENTRY_POINT(vkGetPhysicalDeviceWin32PresentationSupportKHR, false)
+ #endif
+ 
++#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
++VULKAN_INSTANCE_ENTRY_POINT(vkCreateWaylandSurfaceKHR, false)
++#endif
++
+ #if defined(VK_USE_PLATFORM_XLIB_KHR)
+ VULKAN_INSTANCE_ENTRY_POINT(vkCreateXlibSurfaceKHR, false)
+ VULKAN_INSTANCE_ENTRY_POINT(vkGetPhysicalDeviceXlibPresentationSupportKHR, false)
+diff --git a/Source/Core/VideoBackends/Vulkan/VulkanLoader.h b/Source/Core/VideoBackends/Vulkan/VulkanLoader.h
+index 33784d5d2e..c077e9f553 100644
+--- a/Source/Core/VideoBackends/Vulkan/VulkanLoader.h
++++ b/Source/Core/VideoBackends/Vulkan/VulkanLoader.h
+@@ -11,6 +11,7 @@
+ 
+ #if defined(HAVE_X11)
+ #define VK_USE_PLATFORM_XLIB_KHR
++#define VK_USE_PLATFORM_WAYLAND_KHR
+ #endif
+ 
+ #if defined(ANDROID)

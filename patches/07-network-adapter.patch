@@ -1,0 +1,281 @@
+diff --git a/Source/Core/Core/HW/EXI/BBA/Pogue.cpp b/Source/Core/Core/HW/EXI/BBA/Pogue.cpp
+new file mode 100644
+index 0000000000..d7d9bfa4db
+--- /dev/null
++++ b/Source/Core/Core/HW/EXI/BBA/Pogue.cpp
+@@ -0,0 +1,137 @@
++// Copyright 2026 Geoff Woollams
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#include "Core/HW/EXI/EXI_DeviceEthernet.h"
++
++#include <cstring>
++#include <deque>
++#include <mutex>
++#include <vector>
++
++#include "core.h"
++
++#include "Common/Logging/Log.h"
++#include "Core/CoreTiming.h"
++#include "Core/HW/SystemTimers.h"
++#include "Core/System.h"
++
++// The broadband adapter on a network that is only between copies of this program. Frames come on
++// the network's thread and wait for the CPU thread, which alone touches the adapter's memory.
++
++namespace ExpansionInterface
++{
++namespace
++{
++constexpr size_t MOST_WAITING = 128;
++constexpr u32 SHORTEST_FRAME = 60;
++
++std::mutex s_lock;
++std::deque<std::vector<u8>> s_waiting;
++CEXIETHERNET* s_plugged = nullptr;
++CoreTiming::EventType* s_event = nullptr;
++
++void Arrived(const u8* frame, size_t size)
++{
++  {
++    std::lock_guard lk(s_lock);
++    // What an adapter has no room for is lost, as on a real network
++    if (!s_plugged || s_waiting.size() >= MOST_WAITING)
++      return;
++    s_waiting.emplace_back(frame, frame + size);
++    if (s_waiting.size() > 1)
++      return;
++  }
++  Core::System::GetInstance().GetCoreTiming().ScheduleEvent(0, s_event, 0,
++                                                            CoreTiming::FromThread::NON_CPU);
++}
++}  // namespace
++
++void CEXIETHERNET::RegisterFramesEvent(Core::System& system)
++{
++  s_event = system.GetCoreTiming().RegisterEvent("BBAFrames", DeliverFrames);
++}
++
++bool CEXIETHERNET::HasRoomFor(u32 length) const
++{
++  const u32 first = page_ptr(BBA_BP), last = page_ptr(BBA_RHBP);
++  const u32 read = page_ptr(BBA_RRP), write = page_ptr(BBA_RWP);
++  if (first == 0 || last < first || last >= BBA_MEM_SIZE >> 8 || read < first || read > last ||
++      write < first || write > last)
++  {
++    return false;
++  }
++  const u32 pages = last - first + 1;
++  const u32 used = (write + pages - read) % pages;
++  return used + (length + 4 + 0xff) / 0x100 < pages;
++}
++
++void CEXIETHERNET::DeliverFrames(Core::System& system, u64, s64)
++{
++  std::unique_lock lk(s_lock);
++  CEXIETHERNET* const adapter = s_plugged;
++  while (adapter && !s_waiting.empty())
++  {
++    const std::vector<u8>& frame = s_waiting.front();
++    if ((adapter->mBbaMem[BBA_NCRA] & NCRA_SR) != 0)
++    {
++      const u32 size = std::max(u32(frame.size()), SHORTEST_FRAME);
++      if (!adapter->HasRoomFor(size))
++        break;
++      std::memset(adapter->mRecvBuffer.get(), 0, size);
++      std::memcpy(adapter->mRecvBuffer.get(), frame.data(), frame.size());
++      adapter->mRecvBufferLength = size;
++      adapter->RecvHandlePacket();
++    }
++    s_waiting.pop_front();
++  }
++  // The game has to read what is there first
++  if (!s_waiting.empty())
++    system.GetCoreTiming().ScheduleEvent(system.GetSystemTimers().GetTicksPerSecond() / 2000,
++                                         s_event);
++}
++
++bool CEXIETHERNET::PogueNetworkInterface::Activate()
++{
++  m_active = true;
++  return true;
++}
++
++// Games look whether there is an adapter long before they use it. Nothing is opened until they do.
++void CEXIETHERNET::PogueNetworkInterface::Plug()
++{
++  if (m_plugged)
++    return;
++  m_plugged = true;
++  {
++    std::lock_guard lk(s_lock);
++    s_plugged = m_eth_ref;
++    s_waiting.clear();
++  }
++  pogue::lan::Plug(Arrived);
++}
++
++void CEXIETHERNET::PogueNetworkInterface::Deactivate()
++{
++  m_active = false;
++  if (!m_plugged)
++    return;
++  m_plugged = false;
++  pogue::lan::Plug(nullptr);
++  std::lock_guard lk(s_lock);
++  s_plugged = nullptr;
++  s_waiting.clear();
++}
++
++void CEXIETHERNET::PogueNetworkInterface::RecvStart()
++{
++  Plug();
++}
++
++bool CEXIETHERNET::PogueNetworkInterface::SendFrame(const u8* frame, u32 size)
++{
++  Plug();
++  pogue::lan::SendFrame(frame, size);
++  m_eth_ref->SendComplete();
++  return true;
++}
++}  // namespace ExpansionInterface
+diff --git a/Source/Core/Core/HW/EXI/EXI.cpp b/Source/Core/Core/HW/EXI/EXI.cpp
+index 144fdd57b9..5d1d9e12fe 100644
+--- a/Source/Core/Core/HW/EXI/EXI.cpp
++++ b/Source/Core/Core/HW/EXI/EXI.cpp
+@@ -14,6 +14,7 @@
+ #include "Core/ConfigManager.h"
+ #include "Core/CoreTiming.h"
+ #include "Core/HW/EXI/EXI_Channel.h"
++#include "Core/HW/EXI/EXI_DeviceEthernet.h"
+ #include "Core/HW/EXI/EXI_DeviceMemoryCard.h"
+ #include "Core/HW/GCMemcard/GCMemcard.h"
+ #include "Core/HW/MMIO.h"
+@@ -160,6 +161,7 @@ void ExpansionInterfaceManager::Init(const Sram* override_sram)
+   m_event_type_change_device = core_timing.RegisterEvent("ChangeEXIDevice", ChangeDeviceCallback);
+   m_event_type_update_interrupts =
+       core_timing.RegisterEvent("EXIUpdateInterrupts", UpdateInterruptsCallback);
++  CEXIETHERNET::RegisterFramesEvent(m_system);
+ }
+ 
+ void ExpansionInterfaceManager::Shutdown()
+diff --git a/Source/Core/Core/HW/EXI/EXI_Device.cpp b/Source/Core/Core/HW/EXI/EXI_Device.cpp
+index ab92aa5be6..fcee0db0c9 100644
+--- a/Source/Core/Core/HW/EXI/EXI_Device.cpp
++++ b/Source/Core/Core/HW/EXI/EXI_Device.cpp
+@@ -165,6 +165,10 @@ std::unique_ptr<IEXIDevice> EXIDevice_Create(Core::System& system, const EXIDevi
+     result = std::make_unique<CEXIETHERNET>(system, BBADeviceType::IPC);
+     break;
+ 
++  case EXIDeviceType::EthernetPogue:
++    result = std::make_unique<CEXIETHERNET>(system, BBADeviceType::Pogue);
++    break;
++
+   case EXIDeviceType::ModemTapServer:
+     result = std::make_unique<CEXIModem>(system, ModemDeviceType::TAPSERVER);
+     break;
+diff --git a/Source/Core/Core/HW/EXI/EXI_Device.h b/Source/Core/Core/HW/EXI/EXI_Device.h
+index 129f7a2308..cef12973fc 100644
+--- a/Source/Core/Core/HW/EXI/EXI_Device.h
++++ b/Source/Core/Core/HW/EXI/EXI_Device.h
+@@ -41,6 +41,7 @@ enum class EXIDeviceType : int
+   EthernetBuiltIn,
+   ModemTapServer,
+   EthernetIPC,
++  EthernetPogue,
+   None = 0xFF
+ };
+ 
+@@ -87,7 +88,7 @@ std::unique_ptr<IEXIDevice> EXIDevice_Create(Core::System& system, EXIDeviceType
+ 
+ template <>
+ struct fmt::formatter<ExpansionInterface::EXIDeviceType>
+-    : EnumFormatter<ExpansionInterface::EXIDeviceType::EthernetIPC>
++    : EnumFormatter<ExpansionInterface::EXIDeviceType::EthernetPogue>
+ {
+   static constexpr array_type names = {
+       _trans("Dummy"),
+@@ -106,6 +107,7 @@ struct fmt::formatter<ExpansionInterface::EXIDeviceType>
+       _trans("Broadband Adapter (HLE)"),
+       _trans("Modem Adapter (tapserver)"),
+       _trans("Broadband Adapter (IPC)"),
++      _trans("Broadband Adapter (Pogue)"),
+   };
+ 
+   constexpr formatter() : EnumFormatter(names) {}
+diff --git a/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.cpp b/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.cpp
+index f1aa756fa7..9dbcfa4b0c 100644
+--- a/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.cpp
++++ b/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.cpp
+@@ -64,6 +64,9 @@ CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type) : IEXIDevic
+     m_network_interface = std::make_unique<IPCBBAInterface>(this);
+     INFO_LOG_FMT(SP1, "Created IPC-based network interface.");
+     break;
++  case BBADeviceType::Pogue:
++    m_network_interface = std::make_unique<PogueNetworkInterface>(this);
++    break;
+   case BBADeviceType::XLINK:
+     // TODO start BBA with network link down, bring it up after "connected" response from XLink
+ 
+@@ -643,7 +646,7 @@ bool CEXIETHERNET::RecvHandlePacket()
+     mBbaMem[BBA_IR] |= INT_R;
+ 
+     exi_status.interrupt |= exi_status.TRANSFER;
+-    m_system.GetExpansionInterface().ScheduleUpdateInterrupts(CoreTiming::FromThread::NON_CPU, 0);
++    m_system.GetExpansionInterface().ScheduleUpdateInterrupts(CoreTiming::FromThread::ANY, 0);
+   }
+   else
+   {
+diff --git a/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.h b/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.h
+index 59fabfafd1..defee44628 100644
+--- a/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.h
++++ b/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.h
+@@ -213,6 +213,7 @@ enum class BBADeviceType
+   TAPSERVER,
+   BuiltIn,
+   IPC,
++  Pogue,
+ };
+ 
+ class CEXIETHERNET : public IEXIDevice
+@@ -229,6 +230,10 @@ public:
+   void DMARead(u32 addr, u32 size) override;
+   void DoState(PointerWrap& p) override;
+ 
++  // Frames that came for the adapter that is plugged in; on the CPU thread
++  static void DeliverFrames(Core::System& system, u64 userdata, s64 cycles_late);
++  static void RegisterFramesEvent(Core::System& system);
++
+ private:
+   struct
+   {
+@@ -514,6 +519,27 @@ private:
+ #endif
+   };
+ 
++  // The program's own network between copies of it
++  class PogueNetworkInterface : public NetworkInterface
++  {
++  public:
++    explicit PogueNetworkInterface(CEXIETHERNET* eth_ref) : NetworkInterface(eth_ref) {}
++    bool Activate() override;
++    void Deactivate() override;
++    bool IsActivated() override { return m_active; }
++    bool SendFrame(const u8* frame, u32 size) override;
++    bool RecvInit() override { return true; }
++    void RecvStart() override;
++
++  private:
++    void Plug();
++
++    bool m_active = false;
++    bool m_plugged = false;
++  };
++
++  bool HasRoomFor(u32 length) const;
++
+   std::unique_ptr<NetworkInterface> m_network_interface;
+ 
+   std::unique_ptr<u8[]> mRecvBuffer;

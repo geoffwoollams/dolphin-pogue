@@ -1,0 +1,609 @@
+diff --git a/CMake/ScmRevGen.cmake b/CMake/ScmRevGen.cmake
+index 2ac54c921a..6299b86135 100644
+--- a/CMake/ScmRevGen.cmake
++++ b/CMake/ScmRevGen.cmake
+@@ -70,6 +70,3 @@ if(APPLE)
+   configure_source_file("Source/Core/VersionInfo.plist")
+ endif()
+ 
+-if(LINUX)
+-  configure_source_file("Flatpak/org.DolphinEmu.dolphin-emu.metainfo.xml")
+-endif()
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5ea7f8e112..dc142891b4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -505,7 +505,6 @@ if(ENABLE_X11)
+     if(XRANDR_FOUND)
+       add_definitions(-DHAVE_XRANDR=1)
+     endif()
+-    pkg_check_modules(X11_INPUT REQUIRED xi>=1.5.0 IMPORTED_TARGET)
+     message(STATUS "X11 support enabled")
+   else()
+     message(WARNING "X11 support enabled but not found. This build will not support X11.")
+@@ -573,13 +572,6 @@ if(ENABLE_EVDEV)
+   endif()
+ endif()
+ 
+-if(UNIX)
+-  message(STATUS "Using named pipes as controller inputs")
+-  add_definitions(-DUSE_PIPES=1)
+-  message(STATUS "Watching game memory for changes")
+-  add_definitions(-DUSE_MEMORYWATCHER=1)
+-endif()
+-
+ if(ENABLE_ANALYTICS)
+   message(STATUS "Enabling analytics collection (subject to end-user opt-in)")
+   add_definitions(-DUSE_ANALYTICS=1)
+@@ -720,8 +712,6 @@ endif()
+ 
+ dolphin_find_optional_system_library(MBEDTLS Externals/mbedtls 2.28)
+ 
+-dolphin_find_optional_system_library(CURL Externals/curl)
+-
+ if(NOT ANDROID)
+   dolphin_find_optional_system_library(HIDAPI Externals/hidapi)
+ endif()
+@@ -761,12 +751,6 @@ endif()
+ 
+ add_subdirectory(Externals/watcher)
+ 
+-# Any other platform or BSD is currently unsupported by cpp-ipc
+-if(WIN32 OR LINUX OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD" OR CMAKE_SYSTEM_NAME STREQUAL "QNX")
+-  add_subdirectory(Externals/cpp-ipc)
+-  add_definitions(-DHAVE_CPPIPC)
+-endif()
+-
+ ########################################
+ # Pre-build events: Define configuration variables and write SCM info header
+ #
+@@ -787,13 +771,6 @@ if(APPLE)
+   endif()
+ endif()
+ 
+-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+-  file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Flatpak)
+-  if (NOT EXISTS ${CMAKE_CURRENT_BINARY_DIR}/Flatpak/org.DolphinEmu.dolphin-emu.metainfo.xml)
+-    file(TOUCH ${CMAKE_CURRENT_BINARY_DIR}/Flatpak/org.DolphinEmu.dolphin-emu.metainfo.xml)
+-  endif()
+-endif()
+-
+ find_package(Git)
+ if(NOT GIT_FOUND)
+   set(GIT_EXECUTABLE "")
+@@ -832,57 +809,6 @@ endif()
+ #
+ add_subdirectory(Source)
+ 
+-########################################
+-# Install shared data files
+-#
+-if(NOT CMAKE_SYSTEM_NAME MATCHES "Darwin|Windows")
+-  install(DIRECTORY Data/Sys/ DESTINATION ${datadir}/Sys PATTERN)
+-endif()
+-if(NOT CMAKE_SYSTEM_NAME MATCHES "Linux|FreeBSD|OpenBSD|Darwin")
+-  install(FILES COPYING DESTINATION ${datadir})
+-  install(DIRECTORY LICENSES DESTINATION ${datadir}/LICENSES PATTERN)
+-endif()
+-if(CMAKE_SYSTEM_NAME MATCHES "Linux|FreeBSD|OpenBSD")
+-  # Install the application icon and menu item
+-  install(FILES Data/dolphin-emu.svg
+-          DESTINATION ${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/scalable/apps)
+-  install(FILES Data/dolphin-emu.png
+-          DESTINATION ${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/256x256/apps)
+-  install(FILES Data/dolphin-emu.desktop
+-          DESTINATION ${CMAKE_INSTALL_PREFIX}/share/applications)
+-  # Install manpages
+-  install(FILES Data/dolphin-emu.6
+-          DESTINATION ${CMAKE_INSTALL_MANDIR}/man6)
+-  install(FILES Data/dolphin-emu-nogui.6
+-          DESTINATION ${CMAKE_INSTALL_MANDIR}/man6)
+-endif()
+-
+-# packaging information
+-set(CPACK_PACKAGE_NAME "dolphin-emu")
+-set(CPACK_PACKAGE_VENDOR "Dolphin Team")
+-set(CPACK_PACKAGE_VERSION_MAJOR ${DOLPHIN_VERSION_MAJOR})
+-set(CPACK_PACKAGE_VERSION_MINOR ${DOLPHIN_VERSION_MINOR})
+-set(CPACK_PACKAGE_VERSION_PATCH ${DOLPHIN_VERSION_PATCH})
+-set(CPACK_PACKAGE_DESCRIPTION_FILE ${PROJECT_SOURCE_DIR}/Data/cpack_package_description.txt)
+-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "A GameCube and Wii emulator")
+-
+-set(CPACK_RPM_PACKAGE_GROUP System/Emulators/Other)
+-set(CPACK_RPM_PACKAGE_LICENSE GPL-2.0)
+-# TODO: CPACK_RESOURCE_FILE_README
+-# TODO: CPACK_RESOURCE_FILE_WELCOME
+-# TODO: CPACK_PACKAGE_ICON
+-# TODO: CPACK_NSIS_*
+-# TODO: Use CPack components for DSPSpy, etc => cpack_add_component
+-
+-# Debian Specific. Install dpkg-dev for automatic deps generation
+-set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+-set(CPACK_DEBIAN_PACKAGE_SECTION "Games")
+-
+-set(CPACK_SET_DESTDIR ON)
+-set(CPACK_SOURCE_GENERATOR "TGZ;TBZ2;ZIP")
+-set(CPACK_SOURCE_IGNORE_FILES  "\\\\.#;/#;.*~;\\\\.swp;/\\\\.git")
+-list(APPEND CPACK_SOURCE_IGNORE_FILES "${CMAKE_BINARY_DIR}")
+-
+-# CPack must be included after the CPACK_* variables are set in order for those
+-# variables to take effect.
+-Include(CPack)
++# dolphin-pogue: the program itself
++add_subdirectory(${FRONT} front)
++
+diff --git a/Source/CMakeLists.txt b/Source/CMakeLists.txt
+index 5a65524555..54a796ed07 100644
+--- a/Source/CMakeLists.txt
++++ b/Source/CMakeLists.txt
+@@ -1,3 +1,6 @@
++# What the program around the core gives (core.h)
++include_directories(${FRONT}/core)
++
+ option(DOLPHIN_CXX_FLAGS "Flags used to compile Dolphin-only sources" "")
+ if(DOLPHIN_CXX_FLAGS)
+   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${DOLPHIN_CXX_FLAGS}")
+diff --git a/Source/Core/Common/CMakeLists.txt b/Source/Core/Common/CMakeLists.txt
+index 97d8ad8f14..2ea419b31e 100644
+--- a/Source/Core/Common/CMakeLists.txt
++++ b/Source/Core/Common/CMakeLists.txt
+@@ -187,7 +187,6 @@ PUBLIC
+   sfml-network
+ 
+ PRIVATE
+-  CURL::libcurl
+   FatFs
+   spng::spng
+   watcher
+diff --git a/Source/Core/Common/FileUtil.cpp b/Source/Core/Common/FileUtil.cpp
+index 053614f31f..b3b7de5f54 100644
+--- a/Source/Core/Common/FileUtil.cpp
++++ b/Source/Core/Common/FileUtil.cpp
+@@ -759,7 +759,7 @@ std::string GetExeDirectory()
+ 
+ static std::string CreateSysDirectoryPath()
+ {
+-#define SYS_FOLDER_NAME "Sys"
++#define SYS_FOLDER_NAME "sys"
+ #if defined __APPLE__
+ #define SYSDATA_DIR "Contents/Resources/" SYS_FOLDER_NAME
+ #else
+diff --git a/Source/Core/Common/HttpRequest.cpp b/Source/Core/Common/HttpRequest.cpp
+index 94a466434a..2b9cb5eae3 100644
+--- a/Source/Core/Common/HttpRequest.cpp
++++ b/Source/Core/Common/HttpRequest.cpp
+@@ -1,55 +1,17 @@
+ // Copyright 2017 Dolphin Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+-#include "Common/HttpRequest.h"
+-
+-#include <chrono>
+-#include <cstddef>
+-#include <mutex>
+-
+-#include <curl/curl.h>
++// dolphin-pogue uses no online services: every request fails at once, as it does on a computer without a network.
+ 
+-#include "Common/Logging/Log.h"
+-#include "Common/ScopeGuard.h"
+-#include "Common/StringUtil.h"
++#include "Common/HttpRequest.h"
+ 
+ namespace Common
+ {
+ class HttpRequest::Impl final
+ {
+-public:
+-  enum class Method
+-  {
+-    GET,
+-    POST,
+-  };
+-
+-  explicit Impl(std::chrono::milliseconds timeout_ms, ProgressCallback callback);
+-
+-  bool IsValid() const;
+-  std::string GetHeaderValue(std::string_view name) const;
+-  void SetCookies(const std::string& cookies);
+-  void UseIPv4();
+-  void FollowRedirects(long max);
+-  s32 GetLastResponseCode();
+-  Response Fetch(const std::string& url, Method method, const Headers& headers, const u8* payload,
+-                 size_t size, AllowedReturnCodes codes = AllowedReturnCodes::Ok_Only,
+-                 std::span<Multiform> multiform = {});
+-
+-  static int CurlProgressCallback(Impl* impl, curl_off_t dltotal, curl_off_t dlnow,
+-                                  curl_off_t ultotal, curl_off_t ulnow);
+-  std::string EscapeComponent(const std::string& string);
+-
+-private:
+-  static inline std::once_flag s_curl_was_initialized;
+-  ProgressCallback m_callback;
+-  Headers m_response_headers;
+-  std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> m_curl{nullptr, curl_easy_cleanup};
+-  std::string m_error_string;
+ };
+ 
+-HttpRequest::HttpRequest(std::chrono::milliseconds timeout_ms, ProgressCallback callback)
+-    : m_impl(std::make_unique<Impl>(timeout_ms, std::move(callback)))
++HttpRequest::HttpRequest(std::chrono::milliseconds, ProgressCallback)
+ {
+ }
+ 
+@@ -57,254 +19,53 @@ HttpRequest::~HttpRequest() = default;
+ 
+ bool HttpRequest::IsValid() const
+ {
+-  return m_impl->IsValid();
++  return false;
+ }
+ 
+-void HttpRequest::SetCookies(const std::string& cookies)
++void HttpRequest::SetCookies(const std::string&)
+ {
+-  m_impl->SetCookies(cookies);
+ }
+ 
+ void HttpRequest::UseIPv4()
+ {
+-  m_impl->UseIPv4();
+ }
+ 
+-void HttpRequest::FollowRedirects(long max)
++void HttpRequest::FollowRedirects(long)
+ {
+-  m_impl->FollowRedirects(max);
+-}
+-
+-std::string HttpRequest::EscapeComponent(const std::string& string)
+-{
+-  return m_impl->EscapeComponent(string);
+ }
+ 
+ s32 HttpRequest::GetLastResponseCode() const
+ {
+-  return m_impl->GetLastResponseCode();
+-}
+-
+-std::string HttpRequest::GetHeaderValue(std::string_view name) const
+-{
+-  return m_impl->GetHeaderValue(name);
+-}
+-
+-HttpRequest::Response HttpRequest::Get(const std::string& url, const Headers& headers,
+-                                       AllowedReturnCodes codes)
+-{
+-  return m_impl->Fetch(url, Impl::Method::GET, headers, nullptr, 0, codes);
+-}
+-
+-HttpRequest::Response HttpRequest::Post(const std::string& url, std::span<const u8> payload,
+-                                        const Headers& headers, AllowedReturnCodes codes)
+-{
+-  return m_impl->Fetch(url, Impl::Method::POST, headers, payload.data(), payload.size(), codes);
+-}
+-
+-HttpRequest::Response HttpRequest::Post(const std::string& url, std::string_view payload,
+-                                        const Headers& headers, AllowedReturnCodes codes)
+-{
+-  return m_impl->Fetch(url, Impl::Method::POST, headers,
+-                       reinterpret_cast<const u8*>(payload.data()), payload.size(), codes);
+-}
+-
+-int HttpRequest::Impl::CurlProgressCallback(Impl* impl, curl_off_t dltotal, curl_off_t dlnow,
+-                                            curl_off_t ultotal, curl_off_t ulnow)
+-{
+-  // Abort if callback isn't true
+-  return !impl->m_callback(static_cast<s64>(dltotal), static_cast<s64>(dlnow),
+-                           static_cast<s64>(ultotal), static_cast<s64>(ulnow));
+-}
+-
+-HttpRequest::Impl::Impl(std::chrono::milliseconds timeout_ms, ProgressCallback callback)
+-    : m_callback(std::move(callback))
+-{
+-  std::call_once(s_curl_was_initialized, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
+-
+-  m_curl.reset(curl_easy_init());
+-  if (!m_curl)
+-    return;
+-
+-  curl_easy_setopt(m_curl.get(), CURLOPT_NOPROGRESS, m_callback == nullptr);
+-
+-  if (m_callback)
+-  {
+-    curl_easy_setopt(m_curl.get(), CURLOPT_PROGRESSDATA, this);
+-    curl_easy_setopt(m_curl.get(), CURLOPT_XFERINFOFUNCTION, CurlProgressCallback);
+-  }
+-
+-  // Set up error buffer
+-  m_error_string.resize(CURL_ERROR_SIZE);
+-  curl_easy_setopt(m_curl.get(), CURLOPT_ERRORBUFFER, m_error_string.data());
+-
+-  // libcurl may not have been built with async DNS support, so we disable
+-  // signal handlers to avoid a possible and likely crash if a resolve times out.
+-  curl_easy_setopt(m_curl.get(), CURLOPT_NOSIGNAL, true);
+-  curl_easy_setopt(m_curl.get(), CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(timeout_ms.count()));
+-  // Sadly CURLOPT_LOW_SPEED_TIME doesn't have a millisecond variant so we have to use seconds
+-  curl_easy_setopt(
+-      m_curl.get(), CURLOPT_LOW_SPEED_TIME,
+-      static_cast<long>(std::chrono::duration_cast<std::chrono::seconds>(timeout_ms).count()));
+-  curl_easy_setopt(m_curl.get(), CURLOPT_LOW_SPEED_LIMIT, 1);
++  return 0;
+ }
+ 
+-bool HttpRequest::Impl::IsValid() const
++std::string HttpRequest::EscapeComponent(const std::string&)
+ {
+-  return m_curl != nullptr;
+-}
+-
+-s32 HttpRequest::Impl::GetLastResponseCode()
+-{
+-  long response_code{};
+-  curl_easy_getinfo(m_curl.get(), CURLINFO_RESPONSE_CODE, &response_code);
+-  return static_cast<s32>(response_code);
+-}
+-
+-void HttpRequest::Impl::SetCookies(const std::string& cookies)
+-{
+-  curl_easy_setopt(m_curl.get(), CURLOPT_COOKIE, cookies.c_str());
+-}
+-
+-void HttpRequest::Impl::UseIPv4()
+-{
+-  curl_easy_setopt(m_curl.get(), CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+-}
+-
+-HttpRequest::Response HttpRequest::PostMultiform(const std::string& url,
+-                                                 std::span<Multiform> multiform,
+-                                                 const Headers& headers, AllowedReturnCodes codes)
+-{
+-  return m_impl->Fetch(url, Impl::Method::POST, headers, nullptr, 0, codes, multiform);
+-}
+-
+-void HttpRequest::Impl::FollowRedirects(long max)
+-{
+-  curl_easy_setopt(m_curl.get(), CURLOPT_FOLLOWLOCATION, 1);
+-  curl_easy_setopt(m_curl.get(), CURLOPT_MAXREDIRS, max);
++  return {};
+ }
+ 
+-std::string HttpRequest::Impl::GetHeaderValue(std::string_view name) const
++std::string HttpRequest::GetHeaderValue(std::string_view) const
+ {
+-  for (const auto& [key, value] : m_response_headers)
+-  {
+-    if (key == name)
+-      return value.value();
+-  }
+-
+   return {};
+ }
+ 
+-std::string HttpRequest::Impl::EscapeComponent(const std::string& string)
++HttpRequest::Response HttpRequest::Get(const std::string&, const Headers&, AllowedReturnCodes)
+ {
+-  char* escaped = curl_easy_escape(m_curl.get(), string.c_str(), static_cast<int>(string.size()));
+-  std::string escaped_str(escaped);
+-  curl_free(escaped);
+-
+-  return escaped_str;
++  return {};
+ }
+ 
+-static size_t CurlWriteCallback(char* data, size_t size, size_t nmemb, void* userdata)
++HttpRequest::Response HttpRequest::Post(const std::string&, std::span<const u8>, const Headers&, AllowedReturnCodes)
+ {
+-  auto* buffer = static_cast<std::vector<u8>*>(userdata);
+-  const size_t actual_size = size * nmemb;
+-  buffer->insert(buffer->end(), data, data + actual_size);
+-  return actual_size;
++  return {};
+ }
+ 
+-static size_t header_callback(char* buffer, size_t size, size_t nitems, void* userdata)
++HttpRequest::Response HttpRequest::Post(const std::string&, std::string_view, const Headers&, AllowedReturnCodes)
+ {
+-  auto* headers = static_cast<HttpRequest::Headers*>(userdata);
+-  std::string_view full_buffer = std::string_view{buffer, nitems};
+-  const size_t colon_pos = full_buffer.find(':');
+-  if (colon_pos == std::string::npos)
+-    return nitems * size;
+-
+-  const std::string_view key = full_buffer.substr(0, colon_pos);
+-  const std::string_view value = StripWhitespace(full_buffer.substr(colon_pos + 1));
+-
+-  headers->emplace(std::string{key}, std::string{value});
+-  return nitems * size;
++  return {};
+ }
+ 
+-HttpRequest::Response HttpRequest::Impl::Fetch(const std::string& url, Method method,
+-                                               const Headers& headers, const u8* payload,
+-                                               size_t size, AllowedReturnCodes codes,
+-                                               std::span<Multiform> multiform)
++HttpRequest::Response HttpRequest::PostMultiform(const std::string&, std::span<Multiform>, const Headers&, AllowedReturnCodes)
+ {
+-  m_response_headers.clear();
+-  curl_easy_setopt(m_curl.get(), CURLOPT_POST, method == Method::POST);
+-  curl_easy_setopt(m_curl.get(), CURLOPT_URL, url.c_str());
+-  if (method == Method::POST && multiform.empty())
+-  {
+-    curl_easy_setopt(m_curl.get(), CURLOPT_POSTFIELDS, payload);
+-    curl_easy_setopt(m_curl.get(), CURLOPT_POSTFIELDSIZE, size);
+-  }
+-
+-  curl_mime* form = nullptr;
+-  Common::ScopeGuard multiform_guard{[&form] { curl_mime_free(form); }};
+-  if (!multiform.empty())
+-  {
+-    form = curl_mime_init(m_curl.get());
+-    for (const auto& value : multiform)
+-    {
+-      curl_mimepart* part = curl_mime_addpart(form);
+-      curl_mime_name(part, value.name.c_str());
+-      curl_mime_data(part, value.data.c_str(), value.data.size());
+-    }
+-
+-    curl_easy_setopt(m_curl.get(), CURLOPT_MIMEPOST, form);
+-  }
+-
+-  curl_slist* list = nullptr;
+-  Common::ScopeGuard list_guard{[&list] { curl_slist_free_all(list); }};
+-  for (const auto& [name, value] : headers)
+-  {
+-    if (!value)
+-      list = curl_slist_append(list, (name + ':').c_str());
+-    else if (value->empty())
+-      list = curl_slist_append(list, (name + ';').c_str());
+-    else
+-      list = curl_slist_append(list, (name + ": " + *value).c_str());
+-  }
+-  curl_easy_setopt(m_curl.get(), CURLOPT_HTTPHEADER, list);
+-
+-  curl_easy_setopt(m_curl.get(), CURLOPT_HEADERFUNCTION, header_callback);
+-  curl_easy_setopt(m_curl.get(), CURLOPT_HEADERDATA, static_cast<void*>(&m_response_headers));
+-
+-  std::vector<u8> buffer;
+-  curl_easy_setopt(m_curl.get(), CURLOPT_WRITEFUNCTION, CurlWriteCallback);
+-  curl_easy_setopt(m_curl.get(), CURLOPT_WRITEDATA, &buffer);
+-
+-  const char* type = method == Method::POST ? "POST" : "GET";
+-  const CURLcode res = curl_easy_perform(m_curl.get());
+-  if (res != CURLE_OK)
+-  {
+-    ERROR_LOG_FMT(COMMON, "Failed to {} {}: {}", type, url, m_error_string);
+-    return {};
+-  }
+-
+-  if (codes == AllowedReturnCodes::All)
+-    return buffer;
+-
+-  long response_code = 0;
+-  curl_easy_getinfo(m_curl.get(), CURLINFO_RESPONSE_CODE, &response_code);
+-  if (response_code != 200)
+-  {
+-    if (buffer.empty())
+-    {
+-      ERROR_LOG_FMT(COMMON, "Failed to {} {}: server replied with code {}", type, url,
+-                    response_code);
+-    }
+-    else
+-    {
+-      ERROR_LOG_FMT(COMMON, "Failed to {} {}: server replied with code {} and body\n\x1b[0m{:.{}}",
+-                    type, url, response_code, reinterpret_cast<char*>(buffer.data()),
+-                    static_cast<int>(buffer.size()));
+-    }
+-    return {};
+-  }
+-
+-  return buffer;
++  return {};
+ }
+ }  // namespace Common
+diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
+index 56c8dba3de..e06f6c4c64 100644
+--- a/Source/Core/Core/CMakeLists.txt
++++ b/Source/Core/Core/CMakeLists.txt
+@@ -192,6 +192,7 @@ add_library(core
+   HW/EXI/BBA/TAPServerBBA.cpp
+   HW/EXI/BBA/XLINK_KAI_BBA.cpp
+   HW/EXI/BBA/BuiltIn.cpp
++  HW/EXI/BBA/Pogue.cpp
+   HW/EXI/BBA/BuiltIn.h
+   HW/EXI/Modem/TAPServerModem.cpp
+   HW/EXI/EXI_Channel.cpp
+@@ -452,16 +453,8 @@ add_library(core
+   IOS/USB/Bluetooth/WiimoteHIDAttr.h
+   IOS/USB/Common.cpp
+   IOS/USB/Common.h
+-  IOS/USB/Emulated/Infinity.cpp
+-  IOS/USB/Emulated/Infinity.h
+   IOS/USB/Emulated/Microphone.cpp
+   IOS/USB/Emulated/Microphone.h
+-  IOS/USB/Emulated/Skylanders/Skylander.cpp
+-  IOS/USB/Emulated/Skylanders/Skylander.h
+-  IOS/USB/Emulated/Skylanders/SkylanderCrypto.cpp
+-  IOS/USB/Emulated/Skylanders/SkylanderCrypto.h
+-  IOS/USB/Emulated/Skylanders/SkylanderFigure.cpp
+-  IOS/USB/Emulated/Skylanders/SkylanderFigure.h
+   IOS/USB/Emulated/WiiSpeak.cpp
+   IOS/USB/Emulated/WiiSpeak.h
+   IOS/USB/Emulated/LogitechMic.cpp
+@@ -590,20 +583,6 @@ add_library(core
+   WiiUtils.h
+ )
+ 
+-add_custom_command(
+-  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/AchievementApprovedHash.h
+-  COMMAND ${CMAKE_COMMAND}
+-          -DJSON_FILE=${CMAKE_SOURCE_DIR}/Data/Sys/ApprovedInis.json
+-          -DTEMPLATE_FILE=${CMAKE_CURRENT_SOURCE_DIR}/AchievementApprovedHash.h.in
+-          -DOUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/AchievementApprovedHash.h
+-          -P ${CMAKE_SOURCE_DIR}/CMake/GenerateAchievementHash.cmake
+-  DEPENDS ${CMAKE_SOURCE_DIR}/Data/Sys/ApprovedInis.json
+-          ${CMAKE_CURRENT_SOURCE_DIR}/AchievementApprovedHash.h.in
+-  COMMENT "Generating AchievementApprovedHash.h"
+-)
+-
+-target_sources(core PRIVATE AchievementApprovedHash.h)
+-
+ if(_M_X86_64)
+   target_sources(core PRIVATE
+     DSP/Jit/x64/DSPEmitter.cpp
+@@ -807,7 +786,8 @@ if(LINUX)
+         HW/WiimoteReal/IOLinux.cpp
+         HW/WiimoteReal/IOLinux.h
+       )
+-      target_link_libraries(core PUBLIC BlueZ::BlueZ)
++      # (the program gives its functions, and opens the library when it is needed)
++      target_include_directories(core PRIVATE ${BlueZ_INCLUDE_DIR})
+       target_compile_definitions(core PRIVATE -DHAVE_BLUEZ=1)
+     else()
+       message(STATUS "BlueZ NOT found, disabling bluetooth support")
+diff --git a/Source/Core/InputCommon/CMakeLists.txt b/Source/Core/InputCommon/CMakeLists.txt
+index 5cc6b66ca6..6276d41733 100644
+--- a/Source/Core/InputCommon/CMakeLists.txt
++++ b/Source/Core/InputCommon/CMakeLists.txt
+@@ -124,13 +124,6 @@ elseif(APPLE)
+   target_compile_options(inputcommon PRIVATE
+     -fobjc-arc
+   )
+-elseif(X11_FOUND)
+-  target_include_directories(inputcommon PUBLIC ${X11_INPUT_INCLUDE_DIRS})
+-  target_sources(inputcommon PRIVATE
+-    ControllerInterface/Xlib/XInput2.cpp
+-    ControllerInterface/Xlib/XInput2.h
+-  )
+-  target_link_libraries(inputcommon PRIVATE PkgConfig::X11_INPUT)
+ elseif(ANDROID)
+   target_compile_definitions(inputcommon PRIVATE -DCIFACE_USE_ANDROID)
+   target_sources(inputcommon PRIVATE
+diff --git a/Source/Core/InputCommon/ControllerInterface/ControllerInterface.h b/Source/Core/InputCommon/ControllerInterface/ControllerInterface.h
+index 8f7f4baf40..f00fecd539 100644
+--- a/Source/Core/InputCommon/ControllerInterface/ControllerInterface.h
++++ b/Source/Core/InputCommon/ControllerInterface/ControllerInterface.h
+@@ -19,9 +19,6 @@
+ #ifdef _WIN32
+ #define CIFACE_USE_WIN32
+ #endif
+-#ifdef HAVE_X11
+-#define CIFACE_USE_XLIB
+-#endif
+ #if defined(__APPLE__)
+ #define CIFACE_USE_OSX
+ #endif
+@@ -31,13 +28,9 @@
+ #if defined(USE_PIPES)
+ #define CIFACE_USE_PIPES
+ #endif
+-#define CIFACE_USE_DUALSHOCKUDPCLIENT
+ #if defined(HAVE_SDL3)
+ #define CIFACE_USE_SDL
+ #endif
+-#if defined(HAVE_HIDAPI)
+-#define CIFACE_USE_STEAMDECK
+-#endif
+ 
+ namespace ciface
+ {

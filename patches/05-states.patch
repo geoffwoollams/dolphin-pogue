@@ -1,0 +1,103 @@
+diff --git a/Source/Core/Core/State.cpp b/Source/Core/Core/State.cpp
+index 2ea3611f3c..6435a4c62b 100644
+--- a/Source/Core/Core/State.cpp
++++ b/Source/Core/Core/State.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "Core/State.h"
+ 
++#include "core.h"
++
+ #include <algorithm>
+ #include <filesystem>
+ #include <locale>
+@@ -409,7 +411,8 @@ static void CompressAndDumpState(Core::System& system, const CompressAndDumpStat
+   File::IOFile f(temp_filename, "wb");
+   if (!f)
+   {
+-    Core::DisplayMessage("Failed to create state file", 2000);
++    ERROR_LOG_FMT(CORE, "Failed to create state file {}", temp_filename);
++    pogue::StateSaved(filename, false);
+     return;
+   }
+ 
+@@ -420,54 +423,15 @@ static void CompressAndDumpState(Core::System& system, const CompressAndDumpStat
+   else
+     f.WriteBytes(buffer.data(), buffer.size());
+ 
+-  if (!f.IsGood())
+-    Core::DisplayMessage("Failed to write state file", 2000);
+-
+-  const std::string last_state_filename = File::GetUserPath(D_STATESAVES_IDX) + "lastState.sav";
+-  const std::string last_state_dtmname = last_state_filename + ".dtm";
+-  const std::string dtmname = filename + ".dtm";
+-
+-  // Backup existing state (overwriting an existing backup, if any).
+-  if (File::Exists(filename))
+-  {
+-    if (File::Exists(last_state_filename))
+-      File::Delete((last_state_filename));
+-    if (File::Exists(last_state_dtmname))
+-      File::Delete((last_state_dtmname));
+-
+-    if (!File::Rename(filename, last_state_filename))
+-    {
+-      Core::DisplayMessage("Failed to move previous state to state undo backup", 1000);
+-    }
+-    else if (File::Exists(dtmname))
+-    {
+-      if (!File::Rename(dtmname, last_state_dtmname))
+-        Core::DisplayMessage("Failed to move previous state's dtm to state undo backup", 1000);
+-    }
+-  }
+-
+-  auto& movie = system.GetMovie();
+-  if ((movie.IsMovieActive()) && !movie.IsJustStartingRecordingInputFromSaveState())
+-    movie.SaveRecording(dtmname);
+-  else if (!movie.IsMovieActive())
+-    File::Delete(dtmname);
+-
+-  // Move written state to final location.
+-  // TODO: This should also be atomic. This is possible on all systems, but needs a special
+-  // implementation of IOFile on Windows.
+-  if (!f.Close())
+-    Core::DisplayMessage("Failed to close state file", 2000);
+-
+-  if (!File::Rename(temp_filename, filename))
++  // The one before stays unless this one is whole.
++  const bool written = f.IsGood();
++  const bool saved = f.Close() && written && File::Rename(temp_filename, filename);
++  if (!saved)
+   {
+-    Core::DisplayMessage("Failed to rename state file", 2000);
+-  }
+-  else
+-  {
+-    const std::filesystem::path temp_path(StringToPath(filename));
+-    Core::DisplayMessage(fmt::format("Saved State to {}", PathToString(temp_path.filename())),
+-                         2000);
++    ERROR_LOG_FMT(CORE, "Failed to write state file {}", filename);
++    File::Delete(temp_filename);
+   }
++  pogue::StateSaved(filename, saved);
+ }
+ 
+ static void SaveAsFromCore(Core::System& system, std::string filename)
+@@ -492,7 +456,8 @@ static void SaveAsFromCore(Core::System& system, std::string filename)
+   }
+   else
+   {
+-    Core::DisplayMessage("Unable to save: Internal DoState Error", 4000);
++    ERROR_LOG_FMT(CORE, "Unable to save: Internal DoState Error");
++    pogue::StateSaved(filename, false);
+   }
+ }
+ 
+@@ -865,6 +830,7 @@ static void LoadAsFromCore(Core::System& system, std::string filename)
+     }
+   }
+ 
++  pogue::StateLoaded(loaded_successfully);
+   if (s_on_after_load_callback)
+     s_on_after_load_callback();
+ }

@@ -1,0 +1,22 @@
+diff --git a/Source/Core/AudioCommon/AudioCommon.cpp b/Source/Core/AudioCommon/AudioCommon.cpp
+index 73e1094a69..9f2ea7c64a 100644
+--- a/Source/Core/AudioCommon/AudioCommon.cpp
++++ b/Source/Core/AudioCommon/AudioCommon.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "AudioCommon/AudioCommon.h"
+ 
++#include "core.h"
++
+ #include <fmt/chrono.h>
+ #include <fmt/format.h>
+ 
+@@ -48,7 +50,7 @@ static std::unique_ptr<SoundStream> CreateSoundStreamForBackend(std::string_view
+ void InitSoundStream(Core::System& system)
+ {
+   std::string backend = Config::Get(Config::MAIN_AUDIO_BACKEND);
+-  std::unique_ptr<SoundStream> sound_stream = CreateSoundStreamForBackend(backend);
++  std::unique_ptr<SoundStream> sound_stream = pogue::MakeSound();
+ 
+   if (!sound_stream)
+   {

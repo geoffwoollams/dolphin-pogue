@@ -1,0 +1,188 @@
+diff --git a/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.cpp b/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.cpp
+index 1a8644b81a..d637997bc5 100644
+--- a/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.cpp
++++ b/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.cpp
+@@ -3,7 +3,10 @@
+ 
+ #include "Core/HW/GCMemcard/GCMemcardRaw.h"
+ 
++#include <unistd.h>
++
+ #include <chrono>
++#include <cstdio>
+ #include <cstring>
+ #include <memory>
+ #include <mutex>
+@@ -23,6 +26,8 @@
+ #include "Common/Thread.h"
+ #include "Common/Timer.h"
+ 
++#include "core.h"
++
+ #include "Core/Config/SessionSettings.h"
+ #include "Core/ConfigManager.h"
+ #include "Core/Core.h"
+@@ -39,6 +44,14 @@ MemoryCard::MemoryCard(std::string filename, ExpansionInterface::Slot card_slot,
+     : MemoryCardBase(card_slot, size_mbits), m_filename(std::move(filename))
+ {
+   File::IOFile file(m_filename, "rb");
++  if (file && !IsCardSize(file.GetSize()))
++  {
++    // Cut short, or no card at all. It is put aside, as it may be of use to someone
++    ERROR_LOG_FMT(EXPANSIONINTERFACE, "The memory card {} is damaged: it has {} bytes", m_filename,
++                  file.GetSize());
++    file.Close();
++    File::Rename(m_filename, m_filename + ".damaged");
++  }
+   if (file)
+   {
+     // Measure size of the existing memcard file.
+@@ -61,7 +74,7 @@ MemoryCard::MemoryCard(std::string filename, ExpansionInterface::Slot card_slot,
+     // Fills in the first 5 blocks (MC_HDR_SIZE bytes)
+     const auto& sram = Core::System::GetInstance().GetSRAM();
+     const CardFlashId& flash_id = sram.settings_ex.flash_id[Memcard::SLOT_A];
+-    const bool shift_jis = m_filename.contains(".JAP.raw");
++    const bool shift_jis = m_filename.contains(".JAP.");
+     const u32 rtc_bias = sram.settings.rtc_bias;
+     const u32 sram_language = static_cast<u32>(sram.settings.language);
+     const u64 format_time =
+@@ -91,6 +104,43 @@ MemoryCard::~MemoryCard()
+   }
+ }
+ 
++bool MemoryCard::IsCardSize(u64 size)
++{
++  for (u64 mbits = Memcard::MBIT_SIZE_MEMORY_CARD_59; mbits <= Memcard::MBIT_SIZE_MEMORY_CARD_2043;
++       mbits *= 2)
++  {
++    if (size == mbits * SIZE_TO_Mb)
++      return true;
++  }
++  return false;
++}
++
++// The new contents are on the disk before they take the old ones' place, so there is always a whole
++// card, whenever the program or the computer stops.
++bool MemoryCard::WriteFile()
++{
++  {
++    std::unique_lock l(m_flush_mutex);
++    memcpy(&m_flush_buffer[0], &m_memcard_data[0], m_memory_card_size);
++  }
++  std::string dir;
++  SplitPath(m_filename, &dir, nullptr, nullptr);
++  File::CreateFullPath(dir);
++  const std::string new_file = m_filename + ".new";
++  File::IOFile file(new_file, "wb");
++  const bool written = file && file.WriteBytes(&m_flush_buffer[0], m_memory_card_size) &&
++                       file.Flush() && fsync(fileno(file.GetHandle())) == 0;
++  const bool closed = file.Close();
++  const bool success = written && closed && rename(new_file.c_str(), m_filename.c_str()) == 0;
++  if (!success)
++  {
++    ERROR_LOG_FMT(EXPANSIONINTERFACE, "Could not write the memory card {}", m_filename);
++    File::Delete(new_file);
++  }
++  pogue::CardWritten(success);
++  return success;
++}
++
+ void MemoryCard::FlushThread()
+ {
+   if (!Config::Get(Config::SESSION_SAVE_DATA_WRITABLE))
+@@ -100,64 +150,23 @@ void MemoryCard::FlushThread()
+ 
+   Common::SetCurrentThreadName(fmt::format("Memcard {} flushing thread", m_card_slot).c_str());
+ 
+-  const auto flush_interval = std::chrono::seconds(15);
+-
++  // A game writes a save in many small parts. The card is written once it has been quiet for a second,
++  // or every 15 seconds if it never is.
++  bool pending = false;
++  int waited = 0;
+   while (true)
+   {
+     // If triggered, we're exiting.
+-    // If timed out, check if we need to flush.
+-    const bool do_exit = m_flush_trigger.WaitFor(flush_interval);
+-    if (!do_exit)
+-    {
+-      const bool is_dirty = m_dirty.TestAndClear();
+-      if (!is_dirty)
+-      {
+-        continue;
+-      }
+-    }
+-
+-    // Opening the file is purposefully done each iteration to ensure the
+-    // file doesn't disappear out from under us after the first check.
+-    File::IOFile file(m_filename, "r+b");
+-
+-    if (!file)
++    const bool do_exit = m_flush_trigger.WaitFor(std::chrono::seconds(1));
++    const bool is_dirty = m_dirty.TestAndClear();
++    pending |= is_dirty;
++    if (pending && (do_exit || !is_dirty || ++waited >= 15))
+     {
+-      std::string dir;
+-      SplitPath(m_filename, &dir, nullptr, nullptr);
+-      if (!File::IsDirectory(dir))
+-      {
+-        File::CreateFullPath(dir);
+-      }
+-      file.Open(m_filename, "wb");
++      pending = !WriteFile();
++      waited = 0;
+     }
+-
+-    // Note - file may have changed above, after ctor
+-    if (!file)
+-    {
+-      PanicAlertFmtT(
+-          "Could not write memory card file {0}.\n\n"
+-          "Are you running Dolphin from a CD/DVD, or is the save file maybe write protected?\n\n"
+-          "Are you receiving this after moving the emulator directory?\nIf so, then you may "
+-          "need to re-specify your memory card location in the options.",
+-          m_filename);
+-
+-      // Exit the flushing thread - further flushes will be ignored unless
+-      // the thread is recreated.
+-      return;
+-    }
+-
+-    {
+-      std::unique_lock l(m_flush_mutex);
+-      memcpy(&m_flush_buffer[0], &m_memcard_data[0], m_memory_card_size);
+-    }
+-    file.WriteBytes(&m_flush_buffer[0], m_memory_card_size);
+-
+     if (do_exit)
+       return;
+-
+-    Core::DisplayMessage(fmt::format("Wrote to Memory Card {}",
+-                                     m_card_slot == ExpansionInterface::Slot::A ? 'A' : 'B'),
+-                         4000);
+   }
+ }
+ 
+diff --git a/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.h b/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.h
+index 96e7a29b90..fd64a092f5 100644
+--- a/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.h
++++ b/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.h
+@@ -22,6 +22,7 @@ public:
+   ~MemoryCard() override;
+   void FlushThread();
+   void MakeDirty();
++  static bool IsCardSize(u64 size);
+ 
+   s32 Read(u32 src_address, s32 length, u8* dest_address) override;
+   s32 Write(u32 dest_address, s32 length, const u8* src_address) override;
+@@ -30,6 +31,8 @@ public:
+   void DoState(PointerWrap& p) override;
+ 
+ private:
++  bool WriteFile();
++
+   bool IsAddressInBounds(u32 address, u32 length) const
+   {
+     const u64 end_address = static_cast<u64>(address) + static_cast<u64>(length);

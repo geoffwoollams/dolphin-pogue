@@ -1,0 +1,132 @@
+diff --git a/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp b/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp
+index 79129b3a92..2a80b7f01f 100644
+--- a/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp
++++ b/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp
+@@ -714,8 +714,7 @@ void WiimoteScanner::ThreadFunc()
+       auto results =
+           should_perform_inquiry ? backend->FindNewWiimotes() : backend->FindAttachedWiimotes();
+       {
+-        std::unique_lock wm_lk(g_wiimotes_mutex);
+-
++        // (g_wiimotes_mutex isn't held here: what follows locks the devices first)
+         for (auto& wiimote : results.wii_remotes)
+         {
+           {
+@@ -727,6 +726,7 @@ void WiimoteScanner::ThreadFunc()
+           g_controller_interface.PlatformPopulateDevices([] { ProcessWiimotePool(); });
+         }
+ 
++        std::unique_lock wm_lk(g_wiimotes_mutex);
+         for (auto& bboard : results.balance_boards)
+         {
+           {
+@@ -1037,9 +1037,8 @@ bool IsKnownDeviceId(const USBUtils::DeviceInfo& device_info)
+ 
+ void HandleWiimoteSourceChange(unsigned int index)
+ {
+-  std::lock_guard wm_lk(g_wiimotes_mutex);
+-
+   {
++    std::lock_guard wm_lk(g_wiimotes_mutex);
+     const Core::CPUThreadGuard guard(Core::System::GetInstance());
+     auto removed_wiimote = std::move(g_wiimotes[index]);
+ 
+@@ -1050,6 +1049,7 @@ void HandleWiimoteSourceChange(unsigned int index)
+     if (removed_wiimote != nullptr && !is_balance_board)
+       AddWiimoteToPool(std::move(removed_wiimote));
+   }
++  // This locks the devices and then the remotes, as other threads do: to hold the remotes already could wait for ever.
+   g_controller_interface.PlatformPopulateDevices([] { ProcessWiimotePool(); });
+ }
+ 
+diff --git a/Source/Core/Core/IOS/ES/ES.cpp b/Source/Core/Core/IOS/ES/ES.cpp
+index 5366444e88..4b30bac6e8 100644
+--- a/Source/Core/Core/IOS/ES/ES.cpp
++++ b/Source/Core/Core/IOS/ES/ES.cpp
+@@ -1,6 +1,7 @@
+ // Copyright 2009 Dolphin Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include "core.h"
+ #include "Core/IOS/ES/ES.h"
+ 
+ #include <algorithm>
+@@ -422,8 +423,8 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
+   {
+     if (title_id == Titles::SYSTEM_MENU)
+     {
+-      PanicAlertFmtT("Could not launch the Wii Menu because it is missing from the NAND.\n"
+-                     "The emulated software will likely hang now.");
++      NOTICE_LOG_FMT(IOS_ES, "The game went back to the console's menu");
++      pogue::LeftForMenu();
+     }
+     else
+     {
+diff --git a/Source/Core/Core/IOS/IOS.cpp b/Source/Core/Core/IOS/IOS.cpp
+index f49b82e0ec..f8646e0466 100644
+--- a/Source/Core/Core/IOS/IOS.cpp
++++ b/Source/Core/Core/IOS/IOS.cpp
+@@ -436,14 +436,11 @@ bool EmulationKernel::BootstrapPPC(const std::string& boot_content_path)
+   // Reset the PPC and pause its execution until we're ready.
+   ResetAndPausePPC(m_system);
+ 
+-  if (dol.IsAncast())
+-    INFO_LOG_FMT(IOS, "BootstrapPPC: Loading ancast image");
+-
+   if (!dol.LoadIntoMemory(m_system))
+     return false;
+ 
+   INFO_LOG_FMT(IOS, "BootstrapPPC: {}", boot_content_path);
+-  m_system.GetCoreTiming().ScheduleEvent(ticks, s_event_finish_ppc_bootstrap, dol.IsAncast());
++  m_system.GetCoreTiming().ScheduleEvent(ticks, s_event_finish_ppc_bootstrap, false);
+   return true;
+ }
+ 
+diff --git a/Source/Core/Core/IOS/USB/USBScanner.cpp b/Source/Core/Core/IOS/USB/USBScanner.cpp
+index 2893d1016d..ceb16ade24 100644
+--- a/Source/Core/Core/IOS/USB/USBScanner.cpp
++++ b/Source/Core/Core/IOS/USB/USBScanner.cpp
+@@ -21,9 +21,7 @@
+ #include "Core/Config/MainSettings.h"
+ #include "Core/Core.h"
+ #include "Core/IOS/USB/Common.h"
+-#include "Core/IOS/USB/Emulated/Infinity.h"
+ #include "Core/IOS/USB/Emulated/LogitechMic.h"
+-#include "Core/IOS/USB/Emulated/Skylanders/Skylander.h"
+ #include "Core/IOS/USB/Emulated/WiiSpeak.h"
+ #include "Core/IOS/USB/Host.h"
+ #include "Core/IOS/USB/LibusbDevice.h"
+@@ -175,16 +173,6 @@ bool USBScanner::AddNewDevices(DeviceMap* new_devices) const
+ 
+ void USBScanner::AddEmulatedDevices(DeviceMap* new_devices)
+ {
+-  if (Config::Get(Config::MAIN_EMULATE_SKYLANDER_PORTAL) && !NetPlay::IsNetPlayRunning())
+-  {
+-    auto skylanderportal = std::make_unique<USB::SkylanderUSB>();
+-    AddDevice(std::move(skylanderportal), new_devices);
+-  }
+-  if (Config::Get(Config::MAIN_EMULATE_INFINITY_BASE) && !NetPlay::IsNetPlayRunning())
+-  {
+-    auto infinity_base = std::make_unique<USB::InfinityUSB>();
+-    AddDevice(std::move(infinity_base), new_devices);
+-  }
+   if (Config::Get(Config::MAIN_EMULATE_WII_SPEAK) && !NetPlay::IsNetPlayRunning())
+   {
+     auto wii_speak = std::make_unique<USB::WiiSpeak>();
+diff --git a/Source/Core/Core/WiiRoot.cpp b/Source/Core/Core/WiiRoot.cpp
+index 0f3397f536..d596bc83d7 100644
+--- a/Source/Core/Core/WiiRoot.cpp
++++ b/Source/Core/Core/WiiRoot.cpp
+@@ -430,12 +430,6 @@ void CleanUpWiiFileSystemContents(const BootSessionData& boot_session_data)
+ 
+     const auto user_save = WiiSave::MakeNandStorage(configured_fs.get(), title_id);
+ 
+-    const std::string backup_path =
+-        fmt::format("{}/{:016x}.bin", File::GetUserPath(D_BACKUP_IDX), title_id);
+-    const auto backup_save = WiiSave::MakeDataBinStorage(&ios->GetIOSC(), backup_path, "w+b");
+-
+-    // Backup the existing save just in case it's still needed.
+-    WiiSave::Copy(user_save.get(), backup_save.get());
+     WiiSave::Copy(session_save.get(), user_save.get());
+   }
+ }
