@@ -1,0 +1,2 @@
+# Other people's source: git leaves its lines as they are (upstream.txt)
+/upstream/** -text -whitespace linguist-vendored

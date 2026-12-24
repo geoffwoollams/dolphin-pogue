@@ -1,0 +1,201 @@
+# Whose source is in upstream/: a name, where from, and the commit. It is as it is there, but for what each entry leaves out, in
+# .gitignore's way of writing, and the cheats in Dolphin's Data/Sys/GameSettings, which scripts/game-settings.py takes out.
+# patches/ go over a copy when it is built. .git* isn't in any of them, as those files would steer this repository's git.
+# scripts/update-source.sh writes the folder from this file, and the commits here.
+dolphin https://github.com/dolphin-emu/dolphin.git 3a5b3743b18da3e8f04cbc44f20dc50fbd3a9ef3
+    # its own interface, tools and updater, other systems, tests
+    /*.md
+    !/Readme.md
+    /BuildMacOSUniversalBinary.py
+    /CMakePresets.json
+    /CMake/DolphinPostprocessBundle.cmake
+    /Contributing.md
+    /docs/*
+    !/docs/DSP/
+    /docs/DSP/*
+    !/docs/DSP/free_dsp_rom/
+    /docs/DSP/free_dsp_rom/GBA-*
+    /Flatpak/
+    /Installer/
+    /Languages/
+    /Tools/
+    /Source/Android/
+    /Source/DSPSpy/
+    /Source/DSPTool/
+    /Source/PCH/
+    /Source/UnitTests/
+    /Source/VSProps/
+    /Source/*.sln
+    /Source/*.slnx
+    /Source/Core/DolphinQt/
+    /Source/Core/DolphinTool/
+    /Source/Core/DolphinNoGUI/
+    /Source/Core/MacUpdater/
+    /Source/Core/UpdaterCommon/
+    /Source/Core/WinUpdater/
+    /Source/Core/VideoBackends/D3D/
+    /Source/Core/VideoBackends/D3D12/
+    /Source/Core/VideoBackends/D3DCommon/
+    /Source/Core/VideoBackends/Metal/
+    *.vcxproj
+    *.vcxproj.filters
+    *.props
+    *.rc
+    *.manifest
+    # for Windows
+    /Source/Core/Core/HW/EXI/BBA/TAP_Win32.*
+    # accessories that aren't used
+    /Source/Core/Core/IOS/USB/Emulated/Infinity.*
+    /Source/Core/Core/IOS/USB/Emulated/Skylanders/
+    # libraries that aren't used
+    /Externals/MoltenVK/
+    /Externals/OpenAL/
+    /Externals/cpp-ipc/
+    /Externals/curl/
+    /Externals/discord-rpc/
+    /Externals/ed25519/
+    /Externals/gettext/
+    /Externals/libiconv/
+    /Externals/mGBA/
+    /Externals/miniupnpc/
+    /Externals/rcheevos/
+    /Externals/spirv_cross/
+    /Externals/cubeb/
+    # lists of titles, pictures, cheats, what is for its own interface. (Data/Sys/GameSettings is without cheats)
+    /Data/*
+    !/Data/Sys/
+    /Data/Sys/*
+    !/Data/Sys/GC/
+    !/Data/Sys/GameSettings/
+    !/Data/Sys/Shaders/
+    /Data/Sys/Shaders/*
+    !/Data/Sys/Shaders/default_pre_post_process.glsl
+    !/Data/Sys/Shaders/FXAA.glsl
+    !/Data/Sys/Shaders/integer_scaling.glsl
+dolphin/Externals/SFML/SFML https://github.com/SFML/SFML.git 0fa201c969e48ecc253581c5841ce73f44d42f49
+    /doc/
+    /examples/
+    /extlibs/
+    /test/
+    /tools/
+    /src/SFML/Audio/
+    /src/SFML/Graphics/
+    /src/SFML/Window/
+    /src/SFML/Main/
+dolphin/Externals/Vulkan-Headers https://github.com/KhronosGroup/Vulkan-Headers.git 39f924b810e561fd86b2558b6711ca68d4363f68
+    /registry/
+    /tests/
+dolphin/Externals/VulkanMemoryAllocator https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git 3bab6924988e5f19bf36586a496156cf72f70d9f
+    /bin/
+    /docs/
+    /media/
+    /src/
+    /tools/
+dolphin/Externals/bzip2/bzip2 https://gitlab.com/bzip2/bzip2.git 6a8690fc8d26c815e798c588f796eabe9d684cf0
+    /docs/
+    /tests/
+dolphin/Externals/cpp-optparse/cpp-optparse https://github.com/weisslj/cpp-optparse.git 2265d647232249a53a03b411099863ceca35f0d3
+dolphin/Externals/enet/enet https://github.com/lsalzman/enet.git 2662c0de09e36f2a2030ccc2c528a3e4c9e8138a
+    /docs/
+dolphin/Externals/fmt/fmt https://github.com/fmtlib/fmt.git e424e3f2e607da02742f73db84873b8084fc714c
+    /doc/
+    /test/
+    /support/*
+    !/support/cmake/
+dolphin/Externals/glslang/glslang https://github.com/KhronosGroup/glslang.git a57276bf558f5cf94d3a9854ebdf5a2236849a5a
+    /Test/
+    /gtests/
+    /kokoro/
+    /ndk_test/
+dolphin/Externals/hidapi/hidapi-src https://github.com/libusb/hidapi.git d6b2a974608dec3b76fb1e36c189f22b9cf3650c
+    /documentation/
+    /mac/
+    /windows/
+    /testgui/
+    /hidtest/
+dolphin/Externals/imgui/imgui https://github.com/ocornut/imgui.git 45acd5e0e82f4c954432533ae9985ff0e1aad6d5
+    /docs/
+    /examples/
+    /backends/
+    /misc/
+dolphin/Externals/implot/implot https://github.com/epezent/implot.git 3da8bd34299965d3b0ab124df743fe3e076fa222
+dolphin/Externals/libspng/libspng https://github.com/randy408/libspng.git fb768002d4288590083a476af628e51c3f1d47cd
+    /docs/
+    /examples/
+    /tests/
+dolphin/Externals/libusb/libusb https://github.com/libusb/libusb.git 15a7ebb4d426c5ce196684347d2b7cafad862626
+    /android/
+    /examples/
+    /msvc/
+    /tests/
+    /Xcode/
+dolphin/Externals/lz4/lz4 https://github.com/lz4/lz4.git 5fc0630a0ed55e9755b0fe3990cd021ae1c3edc1
+    /doc/
+    /examples/
+    /tests/
+    /programs/
+    /contrib/
+    /ossfuzz/
+dolphin/Externals/minizip-ng/minizip-ng https://github.com/zlib-ng/minizip-ng.git 55db144e03027b43263e5ebcb599bf0878ba58de
+    /doc/
+    /test/
+dolphin/Externals/pugixml/pugixml https://github.com/zeux/pugixml.git ee86beb30e4973f5feffe3ce63bfa4fbadf72f38
+    /docs/
+    /tests/
+    /scripts/*
+    !/scripts/pugixml*
+dolphin/Externals/tinygltf/tinygltf https://github.com/syoyo/tinygltf.git c5641f2c22d117da7971504591a8f6a41ece488b
+    /examples/
+    /models/
+    /tests/
+    /deps/
+    /tools/
+dolphin/Externals/watcher/watcher https://github.com/e-dant/watcher.git b03bdcfc11549df595b77239cefe2643943a3e2f
+    /*
+    !/include/
+    !/license
+dolphin/Externals/xxhash/xxHash https://github.com/Cyan4973/xxHash.git e626a72bc2321cd320e953a0ccf1584cad60f363
+    /cli/
+    /doc/
+    /fuzz/
+    /tests/
+dolphin/Externals/zlib-ng/zlib-ng https://github.com/zlib-ng/zlib-ng.git ce01b1e41da298334f8214389cc9369540a7560f
+    /test/
+    /doc/
+dolphin/Externals/zstd/zstd https://github.com/facebook/zstd.git 711e17da98510a3567bf47f85a08a76f64811474
+    /doc/
+    /examples/
+    /tests/
+    /programs/
+    /contrib/
+    /zlibWrapper/
+    /educational_decoder/
+dolphin/Externals/SDL/SDL https://github.com/libsdl-org/SDL.git 4efb4a0d95e8187a77f2574d197e6843e483c5bf
+    /*.md
+    !/README.md
+    !/CREDITS.md
+    /VisualC/
+    /VisualC-GDK/
+    /Xcode/
+    /android-project/
+    /docs/
+    /examples/
+    /test/
+    /src/hidapi/documentation/
+    /src/hidapi/testgui/
+    /src/hidapi/windows/test/
+pogue-overlay https://github.com/geoffwoollams/pogue-overlay.git 2240568775fd846048b4ee873a9d3128fc6dd491
+    # not built
+    /demo/
+    /docker/
+    /docs/
+    /examples/
+    /scripts/
+    /tests/
+# The crates pogue-overlay's core/Cargo.lock names, as cargo vendor writes them. Each has its licence with it
+crates https://crates.io pogue-overlay/core/Cargo.lock
+    # not needed to build
+    /zlib-rs-*/src/deflate/test-data/paper-100k.pdf
+    /flate2-*/tests/*.gz
+    /flate2-*/examples/hello_world.txt.gz
+    /flate2-*/AGENTS.md
