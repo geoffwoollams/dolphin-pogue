@@ -1,0 +1,1 @@
+ENTRY(start) SECTIONS { . = 0x81200000; .text : { *(.start) *(.text*) } .data : { *(.setup) *(.rodata*) *(.data*) *(.got*) } .bss : { *(.bss*) *(COMMON) LONG(0) } /DISCARD/ : { *(.comment) *(.eh_frame*) *(.note*) } }
