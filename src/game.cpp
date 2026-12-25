@@ -508,7 +508,6 @@ void HideWindow()
     Leave(r.error.empty() ? 0 : 1);
   }).detach();
   input::LetGo();
-  KeepVolume(true);
   Core::System& console = Console();
   // (a state that is being made is finished first)
   for (; r.saving >= 0 && Going(); SDL_Delay(2)) Core::HostDispatchJobs(console), FollowState();
@@ -520,6 +519,7 @@ void HideWindow()
   }
   step = "the core";
   Core::Shutdown(console);
+  KeepVolume(true); // (after the memory card, which matters more if there is no time for both)
   if (host::CardFailed() && r.error.empty()) r.error_code = "card-not-saved", r.error = "the memory card could not be written";
   s_over = r.error.empty();
   Log("saved after %d s", int(SDL_GetTicks() / 1000));
@@ -889,7 +889,7 @@ bool PrepareCore()
   std::error_code error;
   fs::remove_all(core / "Config", error);
   // Shaders made by another version may not be right for this one. The lists of those that each game uses have a number of
-  // their own that says so: with them, they are all made at the start and not in the middle of the game
+  // their own that says so: with them, they are begun at the start and not when the game first needs each
   const std::string now = DOLPHIN_POGUE_VERSION;
   const fs::path cache = core / "Cache", stamp = cache / "version";
   const auto then = ReadFile(stamp, 256);
