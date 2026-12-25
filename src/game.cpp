@@ -967,8 +967,8 @@ int Play(const Launch& launch)
     r.error_code = "cant-start", r.error = "the game could not be started";
   else
   {
-    // gamescope's part of Vulkan waits for ever for a message that this thread has read before it
-    for (int i = 0; vulkan && !draw::HasSurface() && i < 1000; ++i) SDL_Delay(5);
+    // gamescope's part of Vulkan waits for ever for a message that this thread has read before it. A busy computer takes seconds
+    while (vulkan && !draw::HasSurface() && !Core::IsUninitialized(Console()) && !s_told_to_end && SDL_GetTicks() - r.starting < LONGEST_START) SDL_Delay(5);
     Loop();
   }
   Quit();

@@ -146,6 +146,9 @@ part_x11() {
 900 term"
     red x11 1; log x11 "told to end"; log x11 "OpenGL.*2 times the resolution"; log x11 "^state 1: loaded"
     AUDIO=nonsense play silent "$game" 0 <<< "120 quit"
+    # the graphics card's part takes long to begin
+    cc -shared -fPIC -o "$work/hurry.so" tests/slow.c || bad "hurry.so"
+    LD_PRELOAD=$work/hurry.so HURRY=1 LIMIT=60 play late "$game" 0 <<< "60 quit"
     play program "$work/discs/program/hello.dol" 0 <<< "60 shot @1.png
 90 quit"
     red program 1
