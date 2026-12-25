@@ -18,6 +18,8 @@
 
 #include <algorithm>
 #include <cinttypes>
+#include <cstring>
+#include <fstream>
 #include <map>
 
 namespace pogue {
@@ -101,7 +103,7 @@ Image BannerOf(const DiscIO::Volume& volume, bool wii)
   return ReadWiiBanner(data);
 }
 
-std::optional<Game> ReadGame(const fs::path& path, Problem* problem)
+std::optional<Game> ReadGame(const fs::path& path, bool banner, Problem* problem)
 {
   const std::string shown = path.string();
   if (access(path.c_str(), R_OK))
@@ -161,7 +163,7 @@ std::optional<Game> ReadGame(const fs::path& path, Problem* problem)
   }
   game.name = NameOf(*volume);
   if (game.name.empty()) game.name = path.stem().string();
-  game.banner = BannerOf(*volume, game.wii);
+  if (banner) game.banner = BannerOf(*volume, game.wii);
   return game;
 }
 
@@ -171,6 +173,22 @@ bool LooksLikeGame(const fs::path& path)
   for (const char* known : {".iso", ".gcm", ".rvz", ".wbfs", ".wia", ".ciso", ".gcz", ".wad", ".dol"})
     if (ending == known) return true;
   return false;
+}
+
+// Whether the first bytes of a file already say so, before it is opened as a disc: a compressed one has tables to unpack first
+bool IsAnotherGame(const fs::path& file, const std::string& id)
+{
+  constexpr size_t PACKED = 0x58; // where the disc's first bytes are in an .rvz or .wia
+  char start[PACKED + 6] = "";
+  std::ifstream stream;
+  stream.rdbuf()->pubsetbuf(nullptr, 0); // (no more than that is read)
+  stream.open(file, std::ios::binary);
+  if (!stream.read(start, sizeof start)) return false;
+  const auto has = [&](size_t at, const char* what) { return !std::memcmp(start + at, what, 4); };
+  const bool packed = has(0, "RVZ\1") || has(0, "WIA\1");
+  if (!packed && !has(0x18, "\x5D\x1C\x9E\xA3") && !has(0x1C, "\xC2\x33\x9F\x3D")) return false;
+  const char* const theirs = start + (packed ? PACKED : 0);
+  return id != std::string(theirs, strnlen(theirs, 6));
 }
 
 // The discs of a game, which have one ID and a number each, become one. A second copy of the same disc is a game of its own
@@ -200,7 +218,7 @@ void Join(std::vector<Game>* games)
   *games = std::move(joined);
 }
 
-void Search(const fs::path& folder, int depth, std::vector<Game>* games, Problem* problem)
+void Search(const fs::path& folder, int depth, bool banners, std::vector<Game>* games, Problem* problem)
 {
   std::vector<fs::path> files, folders;
   std::error_code error;
@@ -213,9 +231,9 @@ void Search(const fs::path& folder, int depth, std::vector<Game>* games, Problem
   std::sort(files.begin(), files.end());
   std::sort(folders.begin(), folders.end());
   for (const fs::path& file : files)
-    if (auto game = ReadGame(file, problem)) games->push_back(std::move(*game));
+    if (auto game = ReadGame(file, banners, problem)) games->push_back(std::move(*game));
   if (depth < DEEPEST)
-    for (const fs::path& each : folders) Search(each, depth + 1, games, problem);
+    for (const fs::path& each : folders) Search(each, depth + 1, banners, games, problem);
 }
 
 } // namespace
@@ -229,7 +247,7 @@ std::string Game::Key() const
   return key;
 }
 
-std::vector<Game> FindGames(const std::string& given, Problem* problem)
+std::vector<Game> FindGames(const std::string& given, bool banners, Problem* problem)
 {
   std::error_code error;
   const fs::path path = fs::absolute(given, error).lexically_normal();
@@ -244,17 +262,17 @@ std::vector<Game> FindGames(const std::string& given, Problem* problem)
   if (fs::is_directory(status))
   {
     if (access(path.c_str(), R_OK | X_OK)) *problem = {"no-permission", "the folder can't be read: " + path.string()};
-    else Search(path.has_filename() ? path : path.parent_path(), 0, &games, problem);
+    else Search(path.has_filename() ? path : path.parent_path(), 0, banners, &games, problem);
     Join(&games);
   }
-  else if (auto game = ReadGame(path, problem)) games.push_back(std::move(*game));
+  else if (auto game = ReadGame(path, banners, problem)) games.push_back(std::move(*game));
   return games;
 }
 
 std::optional<Game> GameToPlay(const std::string& path, size_t* first, Problem* problem)
 {
   *first = 0;
-  std::vector<Game> games = FindGames(path, problem);
+  std::vector<Game> games = FindGames(path, false, problem);
   if (games.empty()) return {};
   if (games.size() > 1)
   {
@@ -274,11 +292,12 @@ std::optional<Game> GameToPlay(const std::string& path, size_t* first, Problem* 
   for (const fs::path& file : files)
   {
     // (only the first bytes are looked at here: a folder can have hundreds of games)
+    if (IsAnotherGame(file, game.id)) continue;
     const auto reader = DiscIO::CreateBlobReader(file.string());
     char id[7] = "";
     uint8_t number = 0;
     if (!reader || !reader->Read(0, 6, reinterpret_cast<u8*>(id)) || !reader->Read(6, 1, &number) || game.id != id || number + 1 == game.numbers[0]) continue;
-    if (auto other = ReadGame(file, &ignored)) all.push_back(std::move(*other));
+    if (auto other = ReadGame(file, false, &ignored)) all.push_back(std::move(*other));
   }
   Join(&all);
   const fs::path given = game.discs[0];
@@ -290,7 +309,7 @@ std::optional<Game> GameToPlay(const std::string& path, size_t* first, Problem* 
 int PrintGames(const std::string& path, const std::string& icons)
 {
   Problem problem;
-  const std::vector<Game> games = FindGames(path, &problem);
+  const std::vector<Game> games = FindGames(path, !icons.empty(), &problem);
   // A folder with no games in it is no mistake
   if (games.empty() && problem.code != "no-game") return Fail(problem.code.c_str(), problem.message);
   std::error_code error;

@@ -161,10 +161,12 @@ part_x11() {
     play ciso "$work/discs/packed/game.ciso" 0 <<< "60 shot @1.png
 90 quit"
     red ciso 1
-    play swaps "$work/discs/two/two.iso" 0 <<< "60 disc 1
+    # its other discs are found among other games, also in another format
+    play swaps "$work/discs/beside/two.iso" 0 <<< "60 disc 1
 160 disc 2
-260 quit"
-    log swaps "^disc: 1"; log swaps "^disc: 2"
+260 disc 3
+360 quit"
+    log swaps "^disc: 1"; log swaps "^disc: 2"; log swaps "^disc: 3"
 }
 part_saves() {
     local how i

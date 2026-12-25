@@ -32,7 +32,7 @@ struct Game
 struct Problem { std::string code, message; };
 
 // Several discs of one game are one. Empty: `problem` says why
-std::vector<Game> FindGames(const std::string& path, Problem* problem);
+std::vector<Game> FindGames(const std::string& path, bool banners, Problem* problem);
 // The game a file is of, with its other discs beside it; `first`: which of them the file is
 std::optional<Game> GameToPlay(const std::string& path, size_t* first, Problem* problem);
 int PrintGames(const std::string& path, const std::string& icons);
