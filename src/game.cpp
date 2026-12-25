@@ -69,6 +69,7 @@ constexpr int LONGEST_STOP = 6;           // seconds; Pogue ends a runner by for
 constexpr uint64_t LONGEST_START = 60000; // milliseconds until a game's first picture, before the log says so
 constexpr uint64_t LONGEST_QUIET = 30000; // milliseconds in which linked consoles may say nothing in the middle of a match
 constexpr uint64_t SHOW_LOADING = 700;    // milliseconds without a picture
+constexpr uint64_t VOLUME_SETTLES = 500;  // milliseconds
 enum { DISC_ITEM = 1, STYLE_ITEM };
 
 volatile std::sig_atomic_t s_told_to_end;
@@ -107,6 +108,9 @@ struct Runner
   int saving = -1, loading = -1; // a slot
   bool for_menu = false;
   uint64_t state_since = 0;
+
+  std::optional<int> volume;  // chosen, and not written down yet
+  uint64_t volume_at = 0;
 
   std::vector<Wanted> wanted;
   int pictures = 0;
@@ -202,8 +206,15 @@ void SetVolume(int percent)
   Config::SetBaseOrCurrent(Config::MAIN_AUDIO_VOLUME, percent);
   AudioCommon::UpdateSoundStream(Console());
   if (Get("volume") != "last") return;
-  const std::string text = std::to_string(percent);
-  WriteFile(r.data / "volume", text.data(), text.size());
+  r.volume = percent, r.volume_at = SDL_GetTicks();
+}
+
+// Once it is settled: a slider that is moved goes through many, and the disk is waited for
+void KeepVolume(bool now)
+{
+  if (!r.volume || (!now && SDL_GetTicks() - r.volume_at < VOLUME_SETTLES)) return;
+  const std::string text = std::to_string(*std::exchange(r.volume, {}));
+  if (!WriteFile(r.data / "volume", text.data(), text.size())) Log("error the volume can't be kept");
 }
 
 // ---- saved states
@@ -496,6 +507,7 @@ void HideWindow()
     Leave(r.error.empty() ? 0 : 1);
   }).detach();
   input::LetGo();
+  KeepVolume(true);
   Core::System& console = Console();
   // (a state that is being made is finished first)
   for (; r.saving >= 0 && Going(); SDL_Delay(2)) Core::HostDispatchJobs(console), FollowState();
@@ -571,6 +583,7 @@ void DoScript(const std::vector<std::string>& words)
   }
   else if (what == "save") DoState(number - 1, false, false);
   else if (what == "load") DoState(number - 1, true, false);
+  else if (what == "volume") SetVolume(number);
   else if (what == "menu") pogue_overlay_open(r.overlay);
   else if (what == "crash") std::abort();
   else if (what == "term") raise(SIGTERM);
@@ -644,6 +657,7 @@ void Loop()
     FinishPictures();
     if (r.running) DoActions();
     if (r.running) FollowGame();
+    KeepVolume(false);
     if (!r.running) break;
     if (!r.mouse_hidden && !pogue_overlay_has_input(r.overlay) && SDL_GetTicks() - r.mouse_at > MOUSE_IDLE)
       SDL_HideCursor(), r.mouse_hidden = true;
