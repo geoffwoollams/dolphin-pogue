@@ -875,12 +875,22 @@ bool PrepareCore()
   const fs::path core = r.data / "core", nand = r.data / "nand";
   std::error_code error;
   fs::remove_all(core / "Config", error);
-  // Shaders made by another version may not be right for this one
+  // Shaders made by another version may not be right for this one. The lists of those that each game uses have a number of
+  // their own that says so: with them, they are all made at the start and not in the middle of the game
   const std::string now = DOLPHIN_POGUE_VERSION;
   const fs::path cache = core / "Cache", stamp = cache / "version";
-  if (const auto then = ReadFile(stamp, 256); !then || std::string(then->begin(), then->end()) != now) fs::remove_all(cache, error);
+  const auto then = ReadFile(stamp, 256);
+  const bool same = then && std::string(then->begin(), then->end()) == now;
+  if (!same)
+  {
+    std::vector<fs::path> old;
+    for (fs::directory_iterator it(cache, error), end; !error && it != end; it.increment(error))
+      if (it->path().extension() != ".uidcache") old.push_back(it->path());
+    for (const fs::path& each : old) fs::remove_all(each, error);
+  }
   fs::create_directories(cache, error), fs::create_directories(nand, error);
-  if (!WriteFile(stamp, now.data(), now.size()) || access(nand.c_str(), W_OK)) return false;
+  if (!same && !WriteFile(stamp, now.data(), now.size())) return false;
+  if (access(cache.c_str(), W_OK) || access(nand.c_str(), W_OK)) return false;
   UICommon::SetUserDirectory(core.string() + "/");
   UICommon::CreateDirectories();
   UICommon::Init();

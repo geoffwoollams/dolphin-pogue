@@ -115,8 +115,17 @@ part_starts() {
     is "no log is left on the output" "$(cat "$work/starts/out")" ""
     play goes-on "$game" 0 <<< "1 quit"
     mkdir -p "$work/state"; cp -r "$work/starts/data" "$work/state/data"
-    play state "$game" 0 --state 3 <<< "60 shot @1.png
+    # what another version left: its shaders go, the lists of those that each game uses stay
+    local cache=$work/state/data/core/Cache
+    echo old > "$cache/version"; echo old > "$cache/Shaders/old.cache"; echo old > "$cache/GTXE01.uidcache"
+    play state "$game" 0 --state 3 <<< "50 volume 30
+51 volume 45
+60 shot @1.png
 90 quit"
+    is "the volume" "$(cat "$work/state/data/volume")" 45
+    is "another version's shaders" "$(ls "$cache/Shaders" | grep -c '^old'; cat "$cache/GTXE01.uidcache")" "0
+old"
+    [ "$(cat "$cache/version")" != old ] && ok || bad "the cache still says that it is another version's"
     red state 1; is "a state goes on in the middle" "$(grep -c 'test: started' "$work/state/data/log.txt")" 0
     play no-state "$game" 1 --state 4 <<< "1 quit"; code no-state bad-state
 }
