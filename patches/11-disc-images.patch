@@ -1,0 +1,227 @@
+diff --git a/Source/Core/DiscIO/CompressedBlob.cpp b/Source/Core/DiscIO/CompressedBlob.cpp
+index 46573b6111..993c314948 100644
+--- a/Source/Core/DiscIO/CompressedBlob.cpp
++++ b/Source/Core/DiscIO/CompressedBlob.cpp
+@@ -75,6 +75,14 @@ bool CompressedBlobReader::Initialize()
+     return false;
+   }
+ 
++  // (0 can't be divided by, and a buffer is made for each of several blocks)
++  static constexpr u32 LARGEST_BLOCK = 16 * 1024 * 1024;
++  if (m_header.block_size == 0 || m_header.block_size > LARGEST_BLOCK)
++  {
++    ERROR_LOG_FMT(DISCIO, "GCZ file has an impossible block size");
++    return false;
++  }
++
+   // cache block pointers and hashes
+   m_block_pointers.resize(m_header.num_blocks);
+   if (!m_file.Read(Common::AsWritableU8Span(m_block_pointers)))
+diff --git a/Source/Core/DiscIO/FileSystemGCWii.cpp b/Source/Core/DiscIO/FileSystemGCWii.cpp
+index 2dca65cf73..1e7d263ec6 100644
+--- a/Source/Core/DiscIO/FileSystemGCWii.cpp
++++ b/Source/Core/DiscIO/FileSystemGCWii.cpp
+@@ -179,8 +179,17 @@ std::string FileInfoGCWii::GetPath() const
+   }
+ }
+ 
+-bool FileInfoGCWii::IsValid(u64 fst_size, const FileInfoGCWii& parent_directory) const
++bool FileInfoGCWii::IsValid(u64 fst_size, const FileInfoGCWii& parent_directory,
++                            u32 depth) const
+ {
++  // Directories are followed by functions that call themselves
++  static constexpr u32 DEEPEST = 256;
++  if (depth > DEEPEST)
++  {
++    ERROR_LOG_FMT(DISCIO, "Impossibly deep directories in file system");
++    return false;
++  }
++
+   if (GetNameOffset() >= fst_size)
+   {
+     ERROR_LOG_FMT(DISCIO, "Impossibly large name offset in file system");
+@@ -211,7 +220,7 @@ bool FileInfoGCWii::IsValid(u64 fst_size, const FileInfoGCWii& parent_directory)
+ 
+     for (const FileInfo& child : *this)
+     {
+-      if (!static_cast<const FileInfoGCWii&>(child).IsValid(fst_size, *this))
++      if (!static_cast<const FileInfoGCWii&>(child).IsValid(fst_size, *this, depth + 1))
+         return false;
+     }
+   }
+@@ -269,7 +278,7 @@ FileSystemGCWii::FileSystemGCWii(const VolumeDisc* volume, const Partition& part
+     return;
+   }
+ 
+-  if (FST_ENTRY_SIZE * m_root.GetSize() > *fst_size)
++  if (u64{FST_ENTRY_SIZE} * m_root.GetSize() > *fst_size)
+   {
+     ERROR_LOG_FMT(DISCIO, "File system has too many entries for its size");
+     return;
+@@ -282,7 +291,7 @@ FileSystemGCWii::FileSystemGCWii(const VolumeDisc* volume, const Partition& part
+     return;
+   }
+ 
+-  m_valid = m_root.IsValid(*fst_size, m_root);
++  m_valid = m_root.IsValid(*fst_size, m_root, 0);
+ }
+ 
+ FileSystemGCWii::~FileSystemGCWii() = default;
+diff --git a/Source/Core/DiscIO/FileSystemGCWii.h b/Source/Core/DiscIO/FileSystemGCWii.h
+index 48b122a707..b31db9cc27 100644
+--- a/Source/Core/DiscIO/FileSystemGCWii.h
++++ b/Source/Core/DiscIO/FileSystemGCWii.h
+@@ -46,7 +46,7 @@ public:
+   bool NameCaseInsensitiveEquals(std::string_view other) const override;
+   std::string GetPath() const override;
+ 
+-  bool IsValid(u64 fst_size, const FileInfoGCWii& parent_directory) const;
++  bool IsValid(u64 fst_size, const FileInfoGCWii& parent_directory, u32 depth) const;
+ 
+ protected:
+   uintptr_t GetAddress() const override;
+diff --git a/Source/Core/DiscIO/TGCBlob.cpp b/Source/Core/DiscIO/TGCBlob.cpp
+index 5b33649fc6..fd9747ba16 100644
+--- a/Source/Core/DiscIO/TGCBlob.cpp
++++ b/Source/Core/DiscIO/TGCBlob.cpp
+@@ -63,6 +63,8 @@ TGCFileReader::TGCFileReader(File::DirectIOFile file) : m_file(std::move(file))
+ 
+   const u32 fst_offset = Common::swap32(m_header.fst_real_offset);
+   const u32 fst_size = Common::swap32(m_header.fst_size);
++  if (fst_size > m_size)
++    return;
+   m_fst.resize(fst_size);
+   if (!m_file.OffsetRead(fst_offset, m_fst))
+   {
+diff --git a/Source/Core/DiscIO/VolumeWad.cpp b/Source/Core/DiscIO/VolumeWad.cpp
+index 974592fea0..09db7255d2 100644
+--- a/Source/Core/DiscIO/VolumeWad.cpp
++++ b/Source/Core/DiscIO/VolumeWad.cpp
+@@ -45,6 +45,13 @@ VolumeWAD::VolumeWAD(std::unique_ptr<BlobReader> reader) : m_reader(std::move(re
+   m_data_offset = m_tmd_offset + Common::AlignUp(m_tmd_size, 0x40);
+   m_opening_bnr_offset = m_data_offset + Common::AlignUp(m_data_size, 0x40);
+ 
++  const u64 file_size = m_reader->GetDataSize();
++  if (m_ticket_size > file_size || m_tmd_size > file_size || m_cert_chain_size > file_size)
++  {
++    ERROR_LOG_FMT(DISCIO, "WAD file is smaller than what it says is in it");
++    return;
++  }
++
+   std::vector<u8> ticket_buffer(m_ticket_size);
+   Read(m_ticket_offset, m_ticket_size, ticket_buffer.data());
+   m_ticket.SetBytes(std::move(ticket_buffer));
+@@ -124,6 +131,8 @@ std::vector<u8> VolumeWAD::GetContent(u16 index) const
+     const u64 aligned_size = Common::AlignUp(content.size, 0x40);
+     if (content.index == index)
+     {
++      if (aligned_size > m_reader->GetDataSize())
++        return {};
+       std::vector<u8> data(aligned_size);
+       if (!m_reader->Read(offset, aligned_size, data.data()))
+         return {};
+@@ -200,6 +209,9 @@ IOS::ES::TicketReader VolumeWAD::GetTicketWithFixedCommonKey() const
+     offset += Common::AlignUp(content.size, 0x40);
+   }
+ 
++  if (smallest_content.size > m_reader->GetDataSize())
++    return m_ticket;
++
+   std::vector<u8> content_data(Common::AlignUp(smallest_content.size, 0x40));
+   if (!m_reader->Read(offset_of_smallest_content, content_data.size(), content_data.data()))
+     return m_ticket;
+diff --git a/Source/Core/DiscIO/VolumeWii.cpp b/Source/Core/DiscIO/VolumeWii.cpp
+index 40729fb8b5..f107fa0756 100644
+--- a/Source/Core/DiscIO/VolumeWii.cpp
++++ b/Source/Core/DiscIO/VolumeWii.cpp
+@@ -51,7 +51,9 @@ VolumeWii::VolumeWii(std::unique_ptr<BlobReader> reader)
+   {
+     const std::optional<u32> number_of_partitions =
+         m_reader->ReadSwapped<u32>(0x40000 + (partition_group * 8));
+-    if (!number_of_partitions)
++    // (a damaged disc can say that there are thousands of millions)
++    static constexpr u32 MOST_PARTITIONS = 1024;
++    if (!number_of_partitions || *number_of_partitions > MOST_PARTITIONS)
+       continue;
+ 
+     const std::optional<u64> partition_table_offset =
+@@ -109,7 +111,8 @@ VolumeWii::VolumeWii(std::unique_ptr<BlobReader> reader)
+             m_reader->ReadSwapped<u32>(partition.offset + WII_PARTITION_CERT_CHAIN_SIZE_ADDRESS);
+         const std::optional<u64> address = ReadSwappedAndShifted(
+             partition.offset + WII_PARTITION_CERT_CHAIN_OFFSET_ADDRESS, PARTITION_NONE);
+-        if (!size || !address)
++        static constexpr u32 LARGEST_CERT_CHAIN = 0x100000;
++        if (!size || !address || *size > LARGEST_CERT_CHAIN)
+           return {};
+         std::vector<u8> cert_chain(*size);
+         if (!m_reader->Read(partition.offset + *address, *size, cert_chain.data()))
+diff --git a/Source/Core/DiscIO/WIABlob.cpp b/Source/Core/DiscIO/WIABlob.cpp
+index 3f7b274ca8..b035a20ffc 100644
+--- a/Source/Core/DiscIO/WIABlob.cpp
++++ b/Source/Core/DiscIO/WIABlob.cpp
+@@ -88,6 +88,12 @@ WIARVZFileReader<RVZ>::WIARVZFileReader(File::DirectIOFile file, const std::stri
+ template <bool RVZ>
+ WIARVZFileReader<RVZ>::~WIARVZFileReader() = default;
+ 
++// More than any disc needs. Memory is made ready for what a file says before it is known to be true
++static constexpr u32 LARGEST_HEADER = 0x10000;
++static constexpr u32 LARGEST_CHUNK = 256 * 1024 * 1024;
++static constexpr u32 MOST_PARTITIONS = 1024;
++static constexpr u32 MOST_ENTRIES = 1 << 24;
++
+ template <bool RVZ>
+ bool WIARVZFileReader<RVZ>::Initialize(const std::string& path)
+ {
+@@ -126,7 +132,7 @@ bool WIARVZFileReader<RVZ>::Initialize(const std::string& path)
+ 
+   const u32 header_2_size = Common::swap32(m_header_1.header_2_size);
+   const u32 header_2_min_size = sizeof(WIAHeader2) - sizeof(WIAHeader2::compressor_data);
+-  if (header_2_size < header_2_min_size)
++  if (header_2_size < header_2_min_size || header_2_size > LARGEST_HEADER)
+     return false;
+ 
+   std::vector<u8> header_2(header_2_size);
+@@ -146,6 +152,9 @@ bool WIARVZFileReader<RVZ>::Initialize(const std::string& path)
+   }
+ 
+   const u32 chunk_size = Common::swap32(m_header_2.chunk_size);
++  if (chunk_size == 0 || chunk_size > LARGEST_CHUNK)
++    return false;
++
+   const auto is_power_of_two = [](u32 x) { return (x & (x - 1)) == 0; };
+   if ((!RVZ || chunk_size < VolumeWii::BLOCK_TOTAL_SIZE || !is_power_of_two(chunk_size)) &&
+       chunk_size % VolumeWii::GROUP_TOTAL_SIZE != 0)
+@@ -164,6 +173,9 @@ bool WIARVZFileReader<RVZ>::Initialize(const std::string& path)
+ 
+   const size_t number_of_partition_entries = Common::swap32(m_header_2.number_of_partition_entries);
+   const size_t partition_entry_size = Common::swap32(m_header_2.partition_entry_size);
++  if (number_of_partition_entries > MOST_PARTITIONS || partition_entry_size > LARGEST_HEADER)
++    return false;
++
+   std::vector<u8> partition_entries(partition_entry_size * number_of_partition_entries);
+   if (!m_file.OffsetRead(Common::swap64(m_header_2.partition_entries_offset), partition_entries))
+   {
+@@ -209,6 +221,11 @@ bool WIARVZFileReader<RVZ>::Initialize(const std::string& path)
+   }
+ 
+   const u32 number_of_raw_data_entries = Common::swap32(m_header_2.number_of_raw_data_entries);
++  if (number_of_raw_data_entries > MOST_ENTRIES ||
++      Common::swap32(m_header_2.raw_data_entries_size) > m_file.GetSize())
++  {
++    return false;
++  }
+   m_raw_data_entries.resize(number_of_raw_data_entries);
+   Chunk& raw_data_entries =
+       ReadCompressedData(Common::swap64(m_header_2.raw_data_entries_offset),
+@@ -226,6 +243,11 @@ bool WIARVZFileReader<RVZ>::Initialize(const std::string& path)
+   }
+ 
+   const u32 number_of_group_entries = Common::swap32(m_header_2.number_of_group_entries);
++  if (number_of_group_entries > MOST_ENTRIES ||
++      Common::swap32(m_header_2.group_entries_size) > m_file.GetSize())
++  {
++    return false;
++  }
+   m_group_entries.resize(number_of_group_entries);
+   Chunk& group_entries =
+       ReadCompressedData(Common::swap64(m_header_2.group_entries_offset),

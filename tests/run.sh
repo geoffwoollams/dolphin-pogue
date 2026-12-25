@@ -59,14 +59,17 @@ part_commands() {
     is "the picture" "$(python3 -I -c 'import struct, sys
 print(struct.unpack(">II", open(sys.argv[1], "rb").read()[16:24]))' "$work/icons/GTSE01.png" 2>&1 | tail -1)" "(96, 32)"
     is "its colour" "$(python3 -I tests/colour.py "$work/icons/GTSE01.png")" "255 0 0"
-    info packed 'sorted(x["id"] for x in d)' "['GTSE01', 'GTSE01']"
+    info packed 'sorted(x["id"] for x in d)' "['GTSE01', 'GTSE01', 'GTSE01']"
     info packed/game.gcz 'd[0]["id"], d[0]["icon"] is not None' "('GTSE01', True)"
+    info packed/game.rvz 'd[0]["id"], d[0]["icon"] is not None' "('GTSE01', True)"
     info europe 'd[0]["name"], d[0]["region"]' "('Prüfung', 'PAL')"
     info two 'len(d), [x.split("/")[-1] for x in d[0]["discs"]], d[0]["path"].split("/")[-1]' "(1, ['one.iso', 'two.iso'], 'one.iso')"
     info program/hello.dol 'd[0]["name"], d[0]["id"], d[0]["region"], d[0]["icon"]' "('hello', '', None, None)"
     info . 'len(d) >= 7' True
     local each
     for each in cut.iso:incomplete cut.gcz:incomplete cut.ciso:incomplete noise.iso:not-a-game noise.rvz:incomplete noise.wad:incomplete noise.dol:incomplete \
+        no-blocks.gcz:incomplete large-blocks.gcz:incomplete no-chunks.rvz:incomplete partitions.rvz:incomplete parts.rvz:incomplete groups.rvz:incomplete \
+        content.wad:incomplete many-files.iso:incomplete nested.iso:incomplete partitions.iso:incomplete \
         empty.iso:not-a-game text.txt:not-a-game nothing-here:no-file; do
         info "odd/${each%:*}" 'd["error"]["code"]' "${each#*:}"
     done

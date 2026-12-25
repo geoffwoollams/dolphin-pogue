@@ -26,7 +26,8 @@ save 07-network-adapter.patch $C/Core/HW/EXI
 save 08-wii.patch $C/Core/IOS $C/Core/HW/WiimoteReal $C/Core/WiiRoot.cpp
 save 09-parts.patch $C/Core/System.cpp $C/Core/System.h
 save 10-sdl.patch Externals/SDL
+save 11-disc-images.patch $C/DiscIO
 # nothing left out
 left=$(comm -23 <(changes --name-only | sort) <(sed -n 's|^diff --git a/.* b/||p' patches/*.patch | sort))
 [ -z "$left" ] || { echo "in no patch: $left" >&2; exit 1; }
-wc -l patches/*.patch | tail -11
+wc -l patches/*.patch | tail -12

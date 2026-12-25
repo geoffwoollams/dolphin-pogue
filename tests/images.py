@@ -1,4 +1,5 @@
 """Small discs for the tests, made of tests/disc: images.py FOLDER. Uses dolphin-pogue-build's compiler."""
+import hashlib
 import os
 import struct
 import subprocess
@@ -65,14 +66,51 @@ def ciso(data):
     return b"CISO" + struct.pack("<I", size) + pad(bytes(there), 0x8000 - 8) + b"".join(pad(b, size) for b, t in zip(blocks, there) if t)
 
 
-def gcz(data):
+def gcz(data, says=None):
     size, blocks, places, sums = 0x4000, b"", [], []
     for i in range(0, len(data), size):
         packed = zlib.compress(pad(data[i:i + size], size))
         places.append(len(blocks)), sums.append(zlib.adler32(packed))
         blocks += packed
     count = len(places)
-    return (struct.pack("<IIQQII", 0xB10BC001, 0, len(blocks), len(data), size, count) + struct.pack(f"<{count}Q", *places) + struct.pack(f"<{count}I", *sums) + blocks)
+    return (struct.pack("<IIQQII", 0xB10BC001, 0, len(blocks), len(data), size if says is None else says, count) + struct.pack(f"<{count}Q", *places) + struct.pack(f"<{count}I", *sums) + blocks)
+
+
+# Not compressed. What it says of itself can be given, true or not: the numbers of its header that follow the disc's first bytes
+def rvz(data, chunk=0x20000, partitions=(0, 0x30), raw=1, groups=None):
+    start = 0x48 + 0xDC
+    pieces = [pad(data[i:i + 0x20000], min(0x20000, len(data) - i)) for i in range(0, len(data), 0x20000)]
+    table, places = start + 24, b""
+    at = table + 12 * len(pieces) + 3 & ~3
+    first = at
+    for piece in pieces:
+        places += struct.pack(">III", at >> 2, len(piece), 0)
+        at += len(piece)
+    entries = struct.pack(">QQII", 0x80, len(data) - 0x80, 0, len(pieces))
+    second = (struct.pack(">IIiI", 1, 0, 0, chunk) + data[:0x80] + struct.pack(">IIQ", *partitions, start) + hashlib.sha1(b"").digest() +
+              struct.pack(">IQIIQI", raw, start, 24, len(pieces) if groups is None else groups, table, len(places)) + bytes(8))
+    head = b"RVZ\1" + struct.pack(">III", 0x01000000, 0x00030000, len(second)) + hashlib.sha1(second).digest() + struct.pack(">QQ", len(data), at)
+    return pad(head + hashlib.sha1(head).digest() + second + entries + places, first) + b"".join(pieces)
+
+
+# A title that says its one part is this large
+def wad(size):
+    contents = pad(struct.pack(">I", 0x10001), 0x18C) + struct.pack(">Q", 0x0001000154455354) + bytes(0x1DE - 0x194) + struct.pack(">HHH", 1, 0, 0)
+    contents += struct.pack(">IHHQ", 0, 0, 1, size) + bytes(20)
+    ticket = pad(pad(struct.pack(">I", 0x10001), 0x1DC) + struct.pack(">Q", 0x0001000154455354), 0x2A4)
+    blocks = [struct.pack(">IIIIIIII", 0x20, 0x49730000, 0, 0, len(ticket), len(contents), 0x40, 0), ticket, contents, bytes(0x40)]
+    return b"".join(pad(block, len(block) + 0x3F & ~0x3F) for block in blocks)
+
+
+def changed(data, *changes):
+    data = bytearray(data)
+    for at, new in changes: data[at:at + len(new)] = new
+    return bytes(data)
+
+
+def nested(count): # folders in folders
+    table = struct.pack(">III", 0x01000000, 0, count) + b"".join(struct.pack(">III", 0x01000000, max(i - 1, 0), count) for i in range(1, count)) + bytes(16)
+    return changed(first + table, (0x424, struct.pack(">III", len(first), len(table), len(table))))
 
 
 def dol(data):
@@ -89,6 +127,7 @@ first = disc("GTSE01", "Test Game", revision=2, title="Test Game: The Beginning"
 write("Test Game.iso", first)
 write("packed/game.ciso", ciso(first))
 write("packed/game.gcz", gcz(first))
+write("packed/game.rvz", rvz(first))
 write("europe/game.gcm", disc("GTSP01", "Prüfung", region=2))
 write("two/one.iso", disc("GTTE01", "Two Discs", does=CARD))
 write("two/two.iso", disc("GTTE01", "Two Discs", number=1))
@@ -103,5 +142,16 @@ write("odd/noise.rvz", b"RVZ\1" + bytes(i * 31 & 255 for i in range(5000)))
 write("odd/noise.wad", bytes(i * 31 & 255 for i in range(5000)))
 write("odd/noise.dol", bytes(i * 31 & 255 for i in range(5000)))
 write("odd/empty.iso", b"")
+# Those that say what can't be
+write("odd/no-blocks.gcz", gcz(first, 0))
+write("odd/large-blocks.gcz", gcz(first, 0xFFFFFFF0))
+write("odd/no-chunks.rvz", rvz(first, chunk=0))
+write("odd/partitions.rvz", rvz(first, partitions=(0xFFFFFFFF, 0)))
+write("odd/parts.rvz", rvz(first, raw=0xFFFFFFFF))
+write("odd/groups.rvz", rvz(first, groups=0xFFFFFFFF))
+write("odd/content.wad", wad(1 << 62))
+write("odd/many-files.iso", changed(first, (0x20008, struct.pack(">I", 0x15555556))))
+write("odd/nested.iso", nested(400000))
+write("odd/partitions.iso", changed(first, (0, b"RTSE01"), (0x18, bytes.fromhex("5D1C9EA300000000")), (0x40000, struct.pack(">II", 0xFFFFFFFF, 0x40020 >> 2))))
 write("odd/text.txt", b"Nothing to play\n")
 os.makedirs(f"{out}/none", exist_ok=True)
