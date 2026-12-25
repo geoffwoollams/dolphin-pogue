@@ -139,7 +139,12 @@ part_controllers() {
 210 release lx
 240 keydown Space
 260 keyup Space
-300 quit"
+300 menu
+400 press b
+500 hold y
+530 release y
+600 quit"
+    log pads "pad 1: 0880" # the menu paused the game, and it goes on with the controller
     log pads "pad 1: 0180"; log pads "pad 1: 00c0"; log pads "pad 1: 0080 e580"
     play pads-two "$game" 0 --player keyboard=2 <<< "60 keydown C
 90 keyup C
@@ -160,7 +165,8 @@ part_x11() {
     AUDIO=nonsense play silent "$game" 0 <<< "120 quit"
     # the graphics card's part takes long to begin
     cc -shared -fPIC -o "$work/hurry.so" tests/slow.c || bad "hurry.so"
-    LD_PRELOAD=$work/hurry.so HURRY=1 LIMIT=60 play late "$game" 0 <<< "60 quit"
+    LD_PRELOAD=$work/hurry.so HURRY=1 play late "$game" 0 <<< "60 quit"
+    [ "${KIND:-wayland}" = x11 ] || log late "^graphics: Vulkan"
     play program "$work/discs/program/hello.dol" 0 <<< "60 shot @1.png
 90 quit"
     red program 1
