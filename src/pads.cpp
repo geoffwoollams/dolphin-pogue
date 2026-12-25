@@ -186,7 +186,7 @@ void WriteStyle()
     remotes += Text("Wiimote", player, WiiRemote(s_style));
   }
   for (const auto& [name, text] : {std::pair{"GCPadNew.ini", &pads}, {"WiimoteNew.ini", &remotes}})
-    if (!WriteFile(folder + name, text->data(), text->size())) Log("error %s can't be written", name);
+    if (!WriteFile(folder + name, text->data(), text->size(), false)) Log("error %s can't be written", name);
 }
 
 // Which ports have a controller, and which Wii Remotes are there

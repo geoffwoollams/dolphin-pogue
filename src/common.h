@@ -26,7 +26,8 @@ int LogFile();
 fs::path DataFolder();
 
 // The whole file or nothing: it is written beside the old one, and takes its place when it is on the disk
-bool WriteFile(const fs::path& path, const void* data, size_t size);
+// (`lasting` false: it needn't outlive a power cut, as what is made anew at each start)
+bool WriteFile(const fs::path& path, const void* data, size_t size, bool lasting = true);
 std::optional<std::vector<uint8_t>> ReadFile(const fs::path& path, size_t most);
 
 bool ValidUtf8(std::string_view text);

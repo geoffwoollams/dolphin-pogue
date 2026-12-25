@@ -1,0 +1,14 @@
+diff --git a/Source/Core/Common/IniFile.cpp b/Source/Core/Common/IniFile.cpp
+index 6e6749cb0d..436899d1b0 100644
+--- a/Source/Core/Common/IniFile.cpp
++++ b/Source/Core/Common/IniFile.cpp
+@@ -349,7 +349,8 @@ bool IniFile::Save(const std::string& filename)
+ 
+   out.close();
+ 
+-  return File::RenameSync(temp, filename);
++  // (these are all made anew at each start, so the disk needn't be waited for)
++  return File::Rename(temp, filename);
+ }
+ 
+ // Unit test. TODO: Move to the real unit test framework.

@@ -53,7 +53,7 @@ fs::path DataFolder()
   return fs::path(home ? home : "/") / ".local/share/dolphin-pogue";
 }
 
-bool WriteFile(const fs::path& path, const void* data, size_t size)
+bool WriteFile(const fs::path& path, const void* data, size_t size, bool lasting)
 {
   // a symbolic link stays one: what it leads to is replaced
   std::error_code error;
@@ -68,7 +68,7 @@ bool WriteFile(const fs::path& path, const void* data, size_t size)
     if (wrote > 0) at += size_t(wrote);
     else if (wrote == 0 || errno != EINTR) good = false;
   }
-  good = good && fsync(file) == 0;
+  good = good && (!lasting || fsync(file) == 0);
   good = close(file) == 0 && good;
   good = good && std::rename(draft.c_str(), target.c_str()) == 0;
   if (!good)
@@ -76,6 +76,7 @@ bool WriteFile(const fs::path& path, const void* data, size_t size)
     unlink(draft.c_str());
     return false;
   }
+  if (!lasting) return true;
   // the new name itself
   const int folder = open(fs::path(target).parent_path().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   if (folder >= 0) fsync(folder), close(folder);
