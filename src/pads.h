@@ -30,6 +30,8 @@ Style Now();
 void SetPlayers(unsigned mask);
 // Gives the core what the players do, and the controllers what the game does with them; often
 void Update(bool game_has_input);
+// Whether a stick or a movement moves a pointer, which goes evenly only if Update comes more often than the game looks
+bool Pointing();
 // How the game shakes a player's controller, 0 to 1
 double Shaking(int player);
 

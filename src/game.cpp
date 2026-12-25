@@ -70,6 +70,7 @@ constexpr uint64_t LONGEST_START = 60000; // milliseconds until a game's first p
 constexpr uint64_t LONGEST_QUIET = 30000; // milliseconds in which linked consoles may say nothing in the middle of a match
 constexpr uint64_t SHOW_LOADING = 700;    // milliseconds without a picture
 constexpr uint64_t VOLUME_SETTLES = 500;  // milliseconds
+constexpr uint64_t LOOK_EVERY = 8;        // milliseconds
 enum { DISC_ITEM = 1, STYLE_ITEM };
 
 volatile std::sig_atomic_t s_told_to_end;
@@ -638,19 +639,31 @@ long ScriptTurn()
   return long(turns);
 }
 
+// Waits for what the player does, which ends it at once, or until it is time to look at the rest again
+bool Wait(uint64_t looked, SDL_Event* event)
+{
+  // SDL looks at the controllers a thousand times a second for as long as it waits. While the game is paused the menu needs
+  // that no more often than it is drawn
+  static bool rarely = false;
+  if (r.paused != rarely) SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, (rarely = r.paused) ? "0" : "1");
+  if (rarely) SDL_UpdateJoysticks();
+  const uint64_t past = std::min(SDL_GetTicks() - looked, LOOK_EVERY - 1);
+  const int wait = int(LOOK_EVERY - past);
+  return SDL_WaitEventTimeout(event, !r.paused && pads::Pointing() ? std::min(wait, 2) : wait);
+}
+
 void Loop()
 {
+  uint64_t looked = 0;
   while (r.running && !s_told_to_end)
   {
     if (script::Active() && r.started) script::Run(ScriptTurn(), DoScript);
     SDL_Event event;
-    // (what the player does has to be with the game soon, but nothing needs this thread more often)
-    if (SDL_WaitEventTimeout(&event, r.paused ? 8 : 2)) DoEvent(event);
+    if (Wait(looked, &event)) DoEvent(event);
     while (SDL_PollEvent(&event)) DoEvent(event);
     Core::HostDispatchJobs(Console());
     GivePads();
-    static uint64_t looked = 0;
-    if (const uint64_t now = SDL_GetTicks(); now - looked < 8) continue;
+    if (const uint64_t now = SDL_GetTicks(); now - looked < LOOK_EVERY) continue;
     else looked = now;
     pogue_overlay_sdl3_update(r.helper);
     FollowState();

@@ -52,6 +52,7 @@ Style s_style = NUNCHUK;
 unsigned s_players = 1;
 struct { double x = 0, y = 0; } s_point[PLAYERS];
 uint64_t s_updated_at;
+bool s_pointing;
 
 class Player : public ciface::Core::Device
 {
@@ -266,6 +267,7 @@ void Update(bool game_has_input)
   const double time = std::min(double(now - s_updated_at) / 1e9, 0.1);
   s_updated_at = now;
   const input::Mouse mouse = input::TakeMouse();
+  s_pointing = false;
   for (int player = 0; player < PLAYERS; ++player)
   {
     const input::Pad pad = game_has_input ? input::State(player) : input::Pad{};
@@ -289,11 +291,13 @@ void Update(bool game_has_input)
     {
       const double speed = std::min(1.0, (far - 0.12) / 0.8) * std::min(1.0, 0.25 + far * 0.75) * 2.2 * time / far;
       point.x += x * speed, point.y += y * speed;
+      s_pointing = s_setup.wii;
     }
     if (pad.moves)
     {
       // Half the picture is 12.5 degrees across and 10 down, as for the Wii Remote itself
       const auto turned = [&](float rate) { return std::abs(rate) < 0.03f ? 0.0 : double(rate) * time * 180 / 3.14159265; };
+      s_pointing = s_setup.wii;
       point.x -= turned(pad.gyro[1]) / 12.5, point.y -= turned(pad.gyro[0]) / 10;
       const auto part = [&](int more, float value) { next[more] = std::max(0.0f, value), next[more + 1] = std::max(0.0f, -value); };
       part(ACCEL_UP, pad.accel[1]), pair(ACCEL_LEFT, pad.accel[0]), pair(ACCEL_FORWARD, pad.accel[2]);
@@ -318,6 +322,8 @@ void Update(bool game_has_input)
     for (int i = 0; i < VALUES; ++i) s_values[player][i].store(next[i], std::memory_order_relaxed);
   }
 }
+
+bool Pointing() { return s_pointing; }
 
 double Shaking(int player) { return s_motors[player]; }
 
