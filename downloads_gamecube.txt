@@ -11,3 +11,5 @@
 # scripts/release.sh writes the entries.
 #
 # ---- entries
+
+runtime v0.1.0 bbae87e04d3e791b9ada526a3584586c0d9518158ed0c5cda3fee61d42243f53 0 https://github.com/geoffwoollams/dolphin-pogue/releases/download/v0.1.0/dolphin-pogue-x86_64.tar.xz
