@@ -31,6 +31,21 @@ a VPN such as Tailscale: start the game on each, and choose its LAN mode. A fire
 
 Memory cards, saves, states and `log.txt` live in `~/.local/share/pogue/runnerdata/dolphin-pogue/`. Nothing is ever written beside a game.
 
+## Compared to Dolphin
+
+- A game starts from one command, straight into its own window, and no online service is contacted.
+- GameCube games with a LAN mode find the other computers by themselves, on a local network or a VPN.
+- With Vulkan, a new shader doesn't stop the picture on a graphics card, integrated ones too: a general one draws until it is ready.
+- A memory card or saved state is whole on the disk before it replaces the old one, and a damaged card is kept aside.
+- Damaged or hostile disc images are refused instead of crashing or hanging the program.
+- Fixed: a way for real Wii Remotes to hang the program, and a crash on Wayland desktops without a clipboard.
+- Less processor time is spent waiting for the next frame, which is kinder to a battery.
+
+## Thanks
+
+Thank you to the developers of [Dolphin](https://dolphin-emu.org): their work is the console in dolphin-pogue. Thanks too to the developers of
+[SDL](https://libsdl.org) and of the other libraries it uses.
+
 ## Licences
 
 dolphin-pogue's own work is under the GNU General Public License 3.0 or later ([LICENSE](LICENSE)). Dolphin is under version 2.0 or later. A release
