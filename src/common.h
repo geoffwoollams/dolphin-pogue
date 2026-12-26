@@ -22,7 +22,7 @@ void Log(const char* format, ...) __attribute__((format(printf, 1, 2)));
 void StartLog();
 int LogFile();
 
-// DOLPHIN_POGUE_DATA, or dolphin-pogue in the desktop's folder for data
+// DOLPHIN_POGUE_DATA, or pogue/runnerdata/dolphin-pogue in the desktop's folder for data
 fs::path DataFolder();
 
 // The whole file or nothing: it is written beside the old one, and takes its place when it is on the disk

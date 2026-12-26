@@ -29,7 +29,7 @@ connected depends on the game, and can be changed in the menu.
 GameCube games with a LAN mode, such as Mario Kart: Double Dash!!, Kirby Air Ride and 1080° Avalanche, work between computers on a local network or over
 a VPN such as Tailscale: start the game on each, and choose its LAN mode. A firewall has to let UDP ports 47700 to 47707 through.
 
-Memory cards, saves, states and `log.txt` live in `~/.local/share/dolphin-pogue/`. Nothing is ever written beside a game.
+Memory cards, saves, states and `log.txt` live in `~/.local/share/pogue/runnerdata/dolphin-pogue/`. Nothing is ever written beside a game.
 
 ## Licences
 
