@@ -203,7 +203,7 @@ void Configure(const Computer& computer)
   SetBase(GFX_WIDESCREEN_HACK, On("stretch_3d"));
   SetBase(GFX_ASPECT_RATIO, AspectMode::Auto);
   SetBase(GFX_SHOW_FPS, On("show_fps"));
-  // While a shader is made, a graphics card draws with one that can do everything. That is too much for the processor
+  // While a shader is made, a graphics card, also one inside the processor, draws with one that can do everything. The processor itself can't
   const bool card = computer.memory >= 1800 || (computer.vulkan && !computer.software);
   SetBase(GFX_SHADER_COMPILATION_MODE, card ? ShaderCompilationMode::AsynchronousUberShaders : ShaderCompilationMode::Synchronous);
 
