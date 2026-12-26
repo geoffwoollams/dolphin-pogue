@@ -1,0 +1,62 @@
+diff --git a/Source/Core/Common/Timer.cpp b/Source/Core/Common/Timer.cpp
+index cd98bb3e94..3b3bf48820 100644
+--- a/Source/Core/Common/Timer.cpp
++++ b/Source/Core/Common/Timer.cpp
+@@ -3,10 +3,15 @@
+ 
+ #include "Common/Timer.h"
+ 
++#include <algorithm>
+ #include <chrono>
+ #include <thread>
+ #include "Common/CommonFuncs.h"
+ 
++#ifdef __linux__
++#include <sys/prctl.h>
++#endif
++
+ #ifdef _WIN32
+ #include <windows.h>
+ #include <ctime>
+@@ -148,10 +153,25 @@ PrecisionTimer::~PrecisionTimer()
+ 
+ void PrecisionTimer::SleepUntil(Clock::time_point target)
+ {
++#if !defined(__linux__)
+   constexpr auto SPIN_TIME =
+       std::chrono::milliseconds{TIMER_RESOLUTION_MS} + std::chrono::microseconds{20};
++#endif
+ 
+-#if defined(_WIN32)
++#if defined(__linux__)
++  // Sleeping ends a little late, depending on the computer and on what else it does. The time kept
++  // for that follows what it was: at once when it is longer, slowly when it is shorter.
++  using namespace std::chrono_literals;
++  static thread_local const int slack = prctl(PR_SET_TIMERSLACK, 1);
++  (void)slack;
++  const auto wake = target - m_margin;
++  if (Clock::now() < wake)
++  {
++    std::this_thread::sleep_until(wake);
++    const Clock::duration needed = (Clock::now() - wake) * 3 / 2 + 50us;
++    m_margin = std::clamp<Clock::duration>(std::max(needed, m_margin - m_margin / 64), 100us, 1020us);
++  }
++#elif defined(_WIN32)
+   while (true)
+   {
+     // SetWaitableTimerEx takes time in "100 nanosecond intervals".
+diff --git a/Source/Core/Common/Timer.h b/Source/Core/Common/Timer.h
+index 3f5a51ad7f..cbd4d1f83e 100644
+--- a/Source/Core/Common/Timer.h
++++ b/Source/Core/Common/Timer.h
+@@ -44,6 +44,10 @@ public:
+   void SleepUntil(Clock::time_point);
+ 
+ private:
++#ifdef __linux__
++  // How long before the end sleeping stops. Used by one thread.
++  Clock::duration m_margin = std::chrono::milliseconds{1};
++#endif
+ #ifdef _WIN32
+   // Using void* to avoid including Windows.h in this header just for HANDLE.
+   void* m_timer_handle;

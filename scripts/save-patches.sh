@@ -28,6 +28,7 @@ save 09-parts.patch $C/Core/System.cpp $C/Core/System.h
 save 10-sdl.patch Externals/SDL
 save 11-disc-images.patch $C/DiscIO
 save 12-start.patch $C/Common/IniFile.cpp
+save 13-timer.patch $C/Common/Timer.cpp $C/Common/Timer.h
 # nothing left out
 left=$(comm -23 <(changes --name-only | sort) <(sed -n 's|^diff --git a/.* b/||p' patches/*.patch | sort))
 [ -z "$left" ] || { echo "in no patch: $left" >&2; exit 1; }
