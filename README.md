@@ -43,7 +43,7 @@ Memory cards, saves, states and `log.txt` live in `~/.local/share/pogue/runnerda
 
 ## Thanks
 
-Thank you to the developers of [Dolphin](https://dolphin-emu.org): their work is the console in dolphin-pogue. Thanks too to the developers of
+Thank you to the developers of [Dolphin](https://dolphin-emu.org), whose work this is built on. Thanks too to the developers of
 [SDL](https://libsdl.org) and of the other libraries it uses.
 
 ## Licences
