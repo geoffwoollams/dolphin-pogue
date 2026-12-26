@@ -55,6 +55,7 @@ if [ -n "${EMULATED:-}" ]; then # tests/aarch64.sh, where a second of a game tak
 fi
 
 part_commands() {
+    local wrong; wrong=$(python3 -I tests/words.py) && ok || bad "its own words: $wrong"
     info "Test Game.iso" 'd[0]["name"], d[0]["system"], d[0]["id"], d[0]["region"], d[0]["disc"], d[0]["revision"]' "('Test Game: The Beginning', 'gamecube', 'GTSE01', 'NTSC-U', 1, 2)"
     is "the picture" "$(python3 -I -c 'import struct, sys
 print(struct.unpack(">II", open(sys.argv[1], "rb").read()[16:24]))' "$work/icons/GTSE01.png" 2>&1 | tail -1)" "(96, 32)"

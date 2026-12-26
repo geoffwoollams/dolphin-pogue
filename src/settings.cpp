@@ -171,6 +171,10 @@ int Language()
       if (const char* value = std::getenv(name); value && *value)
       {
         language = std::string(value).substr(0, 2);
+        // the console has Traditional Chinese too, of which there is nothing to choose
+        if (const std::string_view locale = value; language == "zh")
+          for (const char* place : {"TW", "HK", "MO", "Hant"})
+            if (locale.find(place) == 3) return 8;
         break;
       }
   }
