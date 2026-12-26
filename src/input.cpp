@@ -299,6 +299,7 @@ namespace input {
 void Prepare()
 {
   SetHints();
+  SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "0");
   if (!s_only) return;
   // Several copies are played side by side, and only one of their windows is in front
   SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1", SDL_HINT_OVERRIDE);
@@ -430,6 +431,11 @@ unsigned Players()
     // The keyboard is always there, but only a player's if it was given to them
     if (device.gamepad || s_players.count("keyboard")) mask |= 1u << device.player;
   return mask;
+}
+
+bool HasController()
+{
+  return std::any_of(s_devices.begin(), s_devices.end(), [](const auto& each) { return each.second.gamepad; });
 }
 
 Pad State(int player)

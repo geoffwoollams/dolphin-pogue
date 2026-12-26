@@ -71,6 +71,7 @@ constexpr uint64_t LONGEST_QUIET = 30000; // milliseconds in which linked consol
 constexpr uint64_t SHOW_LOADING = 700;    // milliseconds without a picture
 constexpr uint64_t VOLUME_SETTLES = 500;  // milliseconds
 constexpr uint64_t LOOK_EVERY = 8;        // milliseconds
+constexpr uint64_t PADS_EVERY = 4;        // milliseconds between two looks at the controllers in a game
 enum { DISC_ITEM = 1, STYLE_ITEM };
 
 volatile std::sig_atomic_t s_told_to_end;
@@ -642,14 +643,11 @@ long ScriptTurn()
 // Waits for what the player does, which ends it at once, or until it is time to look at the rest again
 bool Wait(uint64_t looked, SDL_Event* event)
 {
-  // SDL looks at the controllers a thousand times a second for as long as it waits. While the game is paused the menu needs
-  // that no more often than it is drawn
-  static bool rarely = false;
-  if (r.paused != rarely) SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, (rarely = r.paused) ? "0" : "1");
-  if (rarely) SDL_UpdateJoysticks();
+  // (by itself SDL would look at the controllers a thousand times a second: input::Prepare)
+  SDL_UpdateJoysticks();
   const uint64_t past = std::min(SDL_GetTicks() - looked, LOOK_EVERY - 1);
-  const int wait = int(LOOK_EVERY - past);
-  return SDL_WaitEventTimeout(event, !r.paused && pads::Pointing() ? std::min(wait, 2) : wait);
+  const uint64_t most = r.paused ? LOOK_EVERY : pads::Pointing() ? 2 : input::HasController() ? PADS_EVERY : LOOK_EVERY;
+  return SDL_WaitEventTimeout(event, int(std::min(LOOK_EVERY - past, most)));
 }
 
 void Loop()

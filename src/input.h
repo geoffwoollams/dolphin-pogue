@@ -31,7 +31,7 @@ struct Mouse
   unsigned buttons = 0; // 1 << SDL_BUTTON_LEFT...
 };
 
-// Before SDL looks for controllers
+// Before SDL looks for controllers. From then on it looks at them only in SDL_UpdateJoysticks
 void Prepare();
 void Open(bool rumble, bool motion);
 void Close();
@@ -47,6 +47,7 @@ void TakeUp();
 
 // The players with a controller, a bit each. Player 1 always has one
 unsigned Players();
+bool HasController();
 Pad State(int player);
 // The mouse is one player's, the one with the keyboard. `moved`: since this was last called
 Mouse TakeMouse();
