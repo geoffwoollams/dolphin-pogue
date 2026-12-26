@@ -26,4 +26,4 @@ target_compile_definitions(dolphin-pogue PRIVATE DOLPHIN_POGUE_VERSION="${DOLPHI
 target_include_directories(dolphin-pogue PRIVATE core ${CMAKE_SOURCE_DIR}/Externals/Vulkan-Headers/include)
 target_link_libraries(dolphin-pogue PRIVATE imgui core uicommon pogue-overlay-sdl3 SDL3::SDL3 xxhash::xxhash)
 # libgcc isn't linked in: with a copy of it inside, a thread that ends is unwound by two copies at once
-target_link_options(dolphin-pogue PRIVATE -pie -static-libstdc++ -Wl,--gc-sections -Wl,-z,relro,-z,now)
+target_link_options(dolphin-pogue PRIVATE -fuse-ld=lld -pie -static-libstdc++ -Wl,--gc-sections -Wl,--icf=safe -Wl,-z,relro,-z,now)
