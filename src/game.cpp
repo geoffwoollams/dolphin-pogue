@@ -66,6 +66,7 @@ namespace {
 constexpr uint64_t MOUSE_IDLE = 3000;     // milliseconds
 constexpr int LONGEST_END = 30000;        // milliseconds that a start waits for the last game's end
 constexpr int LONGEST_STOP = 6;           // seconds; Pogue ends a runner by force after 8
+constexpr uint64_t LONGEST_STATE = 2500;  // milliseconds that the end waits for a state before the core stops
 constexpr uint64_t LONGEST_START = 60000; // milliseconds until a game's first picture, before the log says so
 constexpr uint64_t LONGEST_QUIET = 30000; // milliseconds in which linked consoles may say nothing in the middle of a match
 constexpr uint64_t SHOW_LOADING = 700;    // milliseconds without a picture
@@ -511,13 +512,15 @@ void HideWindow()
   }).detach();
   input::LetGo();
   Core::System& console = Console();
-  // (a state that is being made is finished first)
-  for (; r.saving >= 0 && Going(); SDL_Delay(2)) Core::HostDispatchJobs(console), FollowState();
+  // (a state that is being made is finished first, unless the disk is slow: then the memory card goes before it)
+  const uint64_t since = SDL_GetTicks();
+  for (; r.saving >= 0 && Going() && SDL_GetTicks() - since < LONGEST_STATE; SDL_Delay(2))
+    Core::HostDispatchJobs(console), FollowState(), SDL_UpdateJoysticks();
   // What is drawn into is there until the core has stopped
   if (!Core::IsUninitialized(console))
   {
     Core::Stop(console);
-    for (; !Core::IsUninitialized(console); SDL_Delay(1)) Core::HostDispatchJobs(console), SDL_PumpEvents();
+    for (; !Core::IsUninitialized(console); SDL_Delay(1)) Core::HostDispatchJobs(console), SDL_PumpEvents(), SDL_UpdateJoysticks();
   }
   step = "the core";
   Core::Shutdown(console);
@@ -930,6 +933,11 @@ int Play(const Launch& launch)
   const uint64_t asked = SDL_GetTicks();
   if (!Lock(r.data / "lock")) return Fail("already-running", "a GameCube or Wii game is running already");
   const int waited = int(SDL_GetTicks() - asked);
+  // States that were never finished
+  std::vector<fs::path> unfinished;
+  for (fs::directory_iterator it(r.states, error), end; !error && it != end; it.increment(error))
+    if (it->path().extension() == ".tmp") unfinished.push_back(it->path());
+  for (const fs::path& each : unfinished) fs::remove(each, error);
   StartLog();
   Log("dolphin-pogue %s: %s, %s", DOLPHIN_POGUE_VERSION, r.game.Key().c_str(), r.game.name.c_str());
   if (waited > 10) Log("the last game was still ending: waited %d ms for it", waited);

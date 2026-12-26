@@ -117,11 +117,13 @@ part_starts() {
     mkdir -p "$work/state"; cp -r "$work/starts/data" "$work/state/data"
     # what another version left: its shaders go, the lists of those that each game uses stay
     local cache=$work/state/data/core/Cache
+    echo half > "$work/state/data/states/GTSE01/slot3.state123.tmp" # and what a save left that was cut short
     echo old > "$cache/version"; echo old > "$cache/Shaders/old.cache"; echo old > "$cache/GTXE01.uidcache"
     play state "$game" 0 --state 3 <<< "50 volume 30
 51 volume 45
 60 shot @1.png
 90 quit"
+    is "states that were never finished" "$(ls "$work/state/data/states/GTSE01")" slot3.state
     is "the volume" "$(cat "$work/state/data/volume")" 45
     is "another version's shaders" "$(ls "$cache/Shaders" | grep -c '^old'; cat "$cache/GTXE01.uidcache")" "0
 old"
