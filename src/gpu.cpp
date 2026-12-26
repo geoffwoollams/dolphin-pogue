@@ -42,7 +42,7 @@ Card FindCard()
     const int size = discrete ? int(own >> 20) : 0;
     if (now < worth || (now == worth && size <= best.memory)) continue;
     worth = now;
-    best = {true, int(i), size, card.deviceName};
+    best = {true, int(i), now == 0, size, card.deviceName};
   }
   destroy(instance, nullptr);
   return best;

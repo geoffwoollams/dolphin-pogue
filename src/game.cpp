@@ -958,7 +958,7 @@ int Play(const Launch& launch)
   const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(r.window));
   if (mode) computer.lines = int(float(mode->h) * mode->pixel_density);
   if (Parent()) SDL_GetWindowSizeInPixels(r.window, nullptr, &computer.lines);
-  computer.vulkan = vulkan, computer.adapter = card.number, computer.memory = card.memory;
+  computer.vulkan = vulkan, computer.software = card.software, computer.adapter = card.number, computer.memory = card.memory;
   Configure(computer);
   UseSaves(r.game, r.data);
   Log("graphics: %s, %s, %d MiB of its own, %d times the resolution", vulkan ? "Vulkan" : "OpenGL", card.name.c_str(), card.memory,

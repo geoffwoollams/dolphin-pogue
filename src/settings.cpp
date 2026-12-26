@@ -203,8 +203,9 @@ void Configure(const Computer& computer)
   SetBase(GFX_WIDESCREEN_HACK, On("stretch_3d"));
   SetBase(GFX_ASPECT_RATIO, AspectMode::Auto);
   SetBase(GFX_SHOW_FPS, On("show_fps"));
-  // While a shader is made, a graphics card with memory of its own draws with one that can do everything
-  SetBase(GFX_SHADER_COMPILATION_MODE, computer.memory >= 1800 ? ShaderCompilationMode::AsynchronousUberShaders : ShaderCompilationMode::Synchronous);
+  // While a shader is made, a graphics card draws with one that can do everything. That is too much for the processor
+  const bool card = computer.memory >= 1800 || (computer.vulkan && !computer.software);
+  SetBase(GFX_SHADER_COMPILATION_MODE, card ? ShaderCompilationMode::AsynchronousUberShaders : ShaderCompilationMode::Synchronous);
 
   SetBase(MAIN_DPL2_DECODER, On("surround"));
   const auto language = DiscIO::Language(Language());
