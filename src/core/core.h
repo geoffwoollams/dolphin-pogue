@@ -29,6 +29,8 @@ void PictureWritten(const std::string& path, bool worked);
 
 // ---- the rest
 
+// Waits until a file's content is on the disk. While the program ends it doesn't: the memory card needs that time
+bool OnDisk(int file);
 void StateSaved(const std::string& path, bool worked);
 void StateLoaded(bool worked);
 std::unique_ptr<SoundStream> MakeSound();

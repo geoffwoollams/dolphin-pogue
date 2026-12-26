@@ -499,6 +499,7 @@ void HideWindow()
 [[noreturn]] void Quit()
 {
   Ending();
+  host::End();
   Log(s_told_to_end ? "told to end" : "ending");
   static std::atomic<const char*> step{"the game"};
   std::thread([] {

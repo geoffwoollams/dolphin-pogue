@@ -1,5 +1,5 @@
 diff --git a/Source/Core/Core/State.cpp b/Source/Core/Core/State.cpp
-index 2ea3611f3c..6435a4c62b 100644
+index 2ea3611f3c..a44404523f 100644
 --- a/Source/Core/Core/State.cpp
 +++ b/Source/Core/Core/State.cpp
 @@ -3,6 +3,8 @@
@@ -21,7 +21,7 @@ index 2ea3611f3c..6435a4c62b 100644
      return;
    }
  
-@@ -420,54 +423,15 @@ static void CompressAndDumpState(Core::System& system, const CompressAndDumpStat
+@@ -420,54 +423,16 @@ static void CompressAndDumpState(Core::System& system, const CompressAndDumpStat
    else
      f.WriteBytes(buffer.data(), buffer.size());
  
@@ -65,7 +65,8 @@ index 2ea3611f3c..6435a4c62b 100644
 -
 -  if (!File::Rename(temp_filename, filename))
 +  // The one before stays unless this one is whole.
-+  const bool written = f.IsGood();
++  // (on the disk before it takes the other's place)
++  const bool written = f.IsGood() && f.Flush() && pogue::OnDisk(fileno(f.GetHandle()));
 +  const bool saved = f.Close() && written && File::Rename(temp_filename, filename);
 +  if (!saved)
    {
@@ -83,7 +84,7 @@ index 2ea3611f3c..6435a4c62b 100644
  }
  
  static void SaveAsFromCore(Core::System& system, std::string filename)
-@@ -492,7 +456,8 @@ static void SaveAsFromCore(Core::System& system, std::string filename)
+@@ -492,7 +457,8 @@ static void SaveAsFromCore(Core::System& system, std::string filename)
    }
    else
    {
@@ -93,7 +94,7 @@ index 2ea3611f3c..6435a4c62b 100644
    }
  }
  
-@@ -865,6 +830,7 @@ static void LoadAsFromCore(Core::System& system, std::string filename)
+@@ -865,6 +831,7 @@ static void LoadAsFromCore(Core::System& system, std::string filename)
      }
    }
  

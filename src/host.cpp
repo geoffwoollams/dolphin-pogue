@@ -13,8 +13,11 @@
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_init.h>
 
+#include <unistd.h>
+
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <cstring>
 #include <mutex>
 
@@ -22,7 +25,7 @@ namespace pogue {
 
 namespace {
 
-std::atomic<bool> s_stopped{false}, s_focus{true}, s_card_failed{false};
+std::atomic<bool> s_stopped{false}, s_focus{true}, s_card_failed{false}, s_ending{false};
 std::atomic<uint32_t> s_asked{0}, s_gaps{0};
 std::atomic<int> s_saved{-1}, s_loaded{-1}; // 1: it worked
 
@@ -119,10 +122,14 @@ std::optional<bool> Take(std::atomic<int>& from)
 std::unique_ptr<SoundStream> MakeSound() { return std::make_unique<SdlSound>(); }
 void CardWritten(bool worked) { s_card_failed = !worked; }
 void LeftForMenu() { s_stopped = true; }
+// (not every file system has fsync)
+bool OnDisk(int file) { return s_ending || fsync(file) == 0 || errno == EINVAL || errno == ENOSYS; }
 void StateSaved(const std::string&, bool worked) { s_saved = worked; }
 void StateLoaded(bool worked) { s_loaded = worked; }
 
 namespace host {
+
+void End() { s_ending = true; }
 
 void TakeMessages()
 {

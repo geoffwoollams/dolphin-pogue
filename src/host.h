@@ -15,6 +15,8 @@ void Sound(uint32_t* asked, uint32_t* gaps);
 void SetFocus(bool focus);
 // Whether the memory card's last changes couldn't be written
 bool CardFailed();
+// The program ends: a state's file isn't waited for on the disk any more
+void End();
 // How the last state asked for went; nothing until it is done
 std::optional<bool> Saved();
 std::optional<bool> Loaded();
