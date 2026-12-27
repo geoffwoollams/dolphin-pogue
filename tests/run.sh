@@ -194,7 +194,17 @@ part_saves() {
         quick "ends-$how"; mkdir -p "$work/ends-$how/data"; cp "$work/ends/data/log.txt" "$work/ends-$how/data/"
     done
     starts ends-quit 1; starts ends-close 2; starts ends-term 3
+    # and when nothing answers any more
+    export TERM_AT="hanging"
+    for how in "hang window" "hang game" "hang game
+240 menu"; do
+        i=ends-$(tr -cs a-z - <<< "${how//240/}"); i=${i%-}
+        DATA=$work/stuck/data play "$i" "$game" 0 <<< "240 $how"
+        is "$i: ended in time" "$([ "$(cat "$work/$i/took")" -lt 7500 ] && echo yes)" yes
+    done
+    unset TERM_AT
     ENDS=
+    DATA=$work/stuck/data play stuck "$game" 0 <<< "100 quit"; mkdir -p "$work/stuck/data"; starts stuck 4
     # the program is gone at once, some seconds after the game saved
     mkdir -p "$work/killed"
     cp -r "$work/ends/data" "$work/killed/data"

@@ -20,7 +20,7 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_executable(dolphin-pogue
   banner.cpp bluetooth.cpp common.cpp discs.cpp draw.cpp game.cpp gpu.cpp host.cpp input.cpp lan.cpp main.cpp names.c net.cpp pads.cpp peers.c
-  saves.cpp script.cpp settings.cpp words.cpp)
+  saves.cpp script.cpp settings.cpp watch.cpp words.cpp)
 target_compile_definitions(dolphin-pogue PRIVATE DOLPHIN_POGUE_VERSION="${DOLPHIN_POGUE_VERSION}"
   NAMES_LIST="${CMAKE_CURRENT_SOURCE_DIR}/player_names.txt")
 target_include_directories(dolphin-pogue PRIVATE core ${CMAKE_SOURCE_DIR}/Externals/Vulkan-Headers/include)

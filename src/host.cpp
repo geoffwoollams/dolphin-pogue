@@ -26,6 +26,7 @@ namespace pogue {
 namespace {
 
 std::atomic<bool> s_stopped{false}, s_focus{true}, s_card_failed{false}, s_ending{false};
+std::atomic<int> s_cards_busy{0};
 std::atomic<uint32_t> s_asked{0}, s_gaps{0};
 std::atomic<int> s_saved{-1}, s_loaded{-1}; // 1: it worked
 
@@ -70,14 +71,13 @@ public:
   ~SdlSound() override
   {
     if (stream_) SDL_DestroyAudioStream(stream_);
-    if (open_) SDL_QuitSubSystem(SDL_INIT_AUDIO);
   }
   bool Init() override
   {
-    open_ = SDL_InitSubSystem(SDL_INIT_AUDIO);
+    if (!SDL_WasInit(SDL_INIT_AUDIO)) return false; // (StartSound has said why)
     surround_ = Config::Get(Config::MAIN_DPL2_DECODER);
     SDL_AudioSpec spec{surround_ ? SDL_AUDIO_F32 : SDL_AUDIO_S16, surround_ ? 6 : 2, int(m_mixer->GetSampleRate())};
-    if (open_) stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Fill, this);
+    stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Fill, this);
     if (!stream_) Log("error no sound: %s", SDL_GetError());
     return stream_;
   }
@@ -107,7 +107,7 @@ private:
   }
 
   SDL_AudioStream* stream_ = nullptr;
-  bool open_ = false, surround_ = false;
+  bool surround_ = false;
 };
 
 std::optional<bool> Take(std::atomic<int>& from)
@@ -120,7 +120,8 @@ std::optional<bool> Take(std::atomic<int>& from)
 } // namespace
 
 std::unique_ptr<SoundStream> MakeSound() { return std::make_unique<SdlSound>(); }
-void CardWritten(bool worked) { s_card_failed = !worked; }
+void CardWriting() { ++s_cards_busy; }
+void CardWritten(bool worked) { s_card_failed = !worked, --s_cards_busy; }
 void LeftForMenu() { s_stopped = true; }
 // (not every file system has fsync)
 bool OnDisk(int file) { return s_ending || fsync(file) == 0 || errno == EINVAL || errno == ENOSYS; }
@@ -144,10 +145,16 @@ void TakeMessages()
   Common::RegisterMsgAlertHandler(Alert);
 }
 
+void StartSound()
+{
+  if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) Log("error no sound: %s", SDL_GetError());
+}
+
 bool GameStopped() { return s_stopped; }
 void Sound(uint32_t* asked, uint32_t* gaps) { *asked = s_asked.exchange(0), *gaps = s_gaps.exchange(0); }
 void SetFocus(bool focus) { s_focus = focus; }
 bool CardFailed() { return s_card_failed; }
+bool CardBusy() { return s_cards_busy > 0; }
 std::optional<bool> Saved() { return Take(s_saved); }
 std::optional<bool> Loaded() { return Take(s_loaded); }
 

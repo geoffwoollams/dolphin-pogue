@@ -36,6 +36,8 @@ void StateLoaded(bool worked);
 std::unique_ptr<SoundStream> MakeSound();
 // Whether the memory card's file was written, after each try
 void CardWritten(bool worked);
+// It is being written now
+void CardWriting();
 // The game went back to the console's own menu, which there is none of
 void LeftForMenu();
 

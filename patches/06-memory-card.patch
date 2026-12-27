@@ -46,7 +46,7 @@ index 1a8644b81a..d637997bc5 100644
      const u32 rtc_bias = sram.settings.rtc_bias;
      const u32 sram_language = static_cast<u32>(sram.settings.language);
      const u64 format_time =
-@@ -91,6 +104,43 @@ MemoryCard::~MemoryCard()
+@@ -91,6 +104,44 @@ MemoryCard::~MemoryCard()
    }
  }
  
@@ -65,6 +65,7 @@ index 1a8644b81a..d637997bc5 100644
 +// card, whenever the program or the computer stops.
 +bool MemoryCard::WriteFile()
 +{
++  pogue::CardWriting();
 +  {
 +    std::unique_lock l(m_flush_mutex);
 +    memcpy(&m_flush_buffer[0], &m_memcard_data[0], m_memory_card_size);
@@ -90,7 +91,7 @@ index 1a8644b81a..d637997bc5 100644
  void MemoryCard::FlushThread()
  {
    if (!Config::Get(Config::SESSION_SAVE_DATA_WRITABLE))
-@@ -100,64 +150,23 @@ void MemoryCard::FlushThread()
+@@ -100,64 +151,23 @@ void MemoryCard::FlushThread()
  
    Common::SetCurrentThreadName(fmt::format("Memcard {} flushing thread", m_card_slot).c_str());
  

@@ -11,6 +11,7 @@
 #include "saves.h"
 #include "script.h"
 #include "settings.h"
+#include "watch.h"
 #include "words.h"
 
 #include "AudioCommon/AudioCommon.h"
@@ -187,7 +188,7 @@ void Crashed(int number, siginfo_t* info, void* context)
 void HandleSignals()
 {
   struct sigaction end{};
-  end.sa_handler = [](int) { s_told_to_end = 1; };
+  end.sa_handler = [](int) { s_told_to_end = 1, watch::End(); };
   for (const int number : {SIGTERM, SIGINT, SIGHUP}) sigaction(number, &end, nullptr);
   // Dolphin puts one of its own before that for SIGSEGV and SIGBUS, and passes on what isn't its
   struct sigaction crash{};
@@ -251,6 +252,7 @@ void DoState(int slot, bool load, bool for_menu)
   (load ? r.loading : r.saving) = slot;
   r.for_menu = for_menu;
   r.state_since = SDL_GetTicks();
+  const watch::Away away;
   if (load) host::Loaded(), State::LoadAs(Console(), StateFile(slot).string());
   else host::Saved(), State::SaveAs(Console(), StateFile(slot).string());
 }
@@ -341,6 +343,7 @@ void Pause()
   const bool pause = r.menu_pauses && !r.linked_at;
   if (pause == r.paused || !Going()) return;
   r.paused = pause;
+  const watch::Away away; // (it waits for the console's thread)
   Core::SetState(Console(), pause ? Core::State::Paused : Core::State::Running);
 }
 
@@ -377,6 +380,7 @@ void ChangeDisc(size_t disc)
   if (disc >= r.game.discs.size() || disc == r.disc || !Going()) return ShowDiscs();
   Log("disc: %d", r.game.numbers[disc]);
   {
+    const watch::Away away;
     const Core::CPUThreadGuard guard(Console());
     Console().GetDVDInterface().ChangeDisc(guard, r.game.discs[disc].string());
   }
@@ -499,6 +503,7 @@ void HideWindow()
 // The program ends with the game: what has to be kept is finished, and nothing else is waited for
 [[noreturn]] void Quit()
 {
+  watch::Arrived();
   Ending();
   host::End();
   Log(s_told_to_end ? "told to end" : "ending");
@@ -539,6 +544,27 @@ void HideWindow()
   Log("ended");
   if (!r.error.empty()) Fail(r.error_code.c_str(), r.error);
   Leave(r.error.empty() ? 0 : 1);
+}
+
+// Whether the player closes the window, by the events that wait: for watch.h, while the window's thread doesn't answer. The title
+// bar's button is the program's own
+bool WantsOut()
+{
+  constexpr float BAR = 32, BUTTON = 46; // the title bar's height and its button's width, before its scale
+  static SDL_Event events[256];
+  if (SDL_HasEvent(SDL_EVENT_QUIT) || SDL_HasEvent(SDL_EVENT_WINDOW_CLOSE_REQUESTED)) return true;
+  const int count = SDL_PeepEvents(events, int(std::size(events)), SDL_PEEKEVENT, SDL_EVENT_MOUSE_BUTTON_UP, SDL_EVENT_MOUSE_BUTTON_UP);
+  int width = 0;
+  SDL_GetWindowSizeInPixels(r.window, &width, nullptr);
+  const float density = SDL_GetWindowPixelDensity(r.window), bar = float(pogue_overlay_bar_height(r.overlay));
+  for (int i = 0; i < count; ++i)
+  {
+    const SDL_MouseButtonEvent& button = events[i].button;
+    const float x = button.x * density, y = button.y * density;
+    if (button.button == SDL_BUTTON_LEFT && x >= float(width) - bar * BUTTON / BAR && pogue_overlay_spot(r.overlay, x, y) == POGUE_OVERLAY_SPOT_BUTTON)
+      return true;
+  }
+  return false;
 }
 
 void LookAtWindow()
@@ -593,6 +619,14 @@ void DoScript(const std::vector<std::string>& words)
   else if (what == "menu") pogue_overlay_open(r.overlay);
   else if (what == "crash") std::abort();
   else if (what == "term") raise(SIGTERM);
+  else if (what == "hang") // the game's thread, or this one
+  {
+    static std::atomic<bool> stuck{true};
+    const auto hang = [] { while (stuck) SDL_Delay(1); };
+    Log("hanging: %s", value.c_str());
+    if (value == "game") Core::RunOnCPUThread(Console(), hang);
+    else hang();
+  }
   else if (what == "disc") ChangeDisc(size_t(number - 1));
   else if (what == "style")
   {
@@ -943,6 +977,7 @@ int Play(const Launch& launch)
   if (waited > 10) Log("the last game was still ending: waited %d ms for it", waited);
   r.name = !launch.title.empty() ? launch.title : r.game.name;
 
+  watch::Start();
   HandleSignals();
   // The last line on stderr is for whoever started the program
   SDL_SetLogOutputFunction([](void*, int, SDL_LogPriority, const char* text) { Log("sdl: %s", text); }, nullptr);
@@ -1004,6 +1039,7 @@ int Play(const Launch& launch)
 
   const Common::EventHook hook = GetVideoEvents().after_present_event.Register([](PresentInfo& info) { s_frames = info.frame_count + 1; });
   const std::string state = launch.state ? StateFile(launch.state - 1).string() : "";
+  host::StartSound();
   r.starting = SDL_GetTicks();
   std::unique_ptr<BootParameters> start;
   if (!state.empty() && access(state.c_str(), R_OK)) r.error_code = "bad-state", r.error = "the saved state could not be loaded";
@@ -1013,6 +1049,7 @@ int Play(const Launch& launch)
   {
     // gamescope's part of Vulkan waits for ever for a message that this thread has read before it. A busy computer takes seconds
     while (vulkan && !draw::HasSurface() && !Core::IsUninitialized(Console()) && !s_told_to_end && SDL_GetTicks() - r.starting < LONGEST_START) SDL_Delay(5);
+    watch::Look(WantsOut);
     Loop();
   }
   Quit();
