@@ -156,7 +156,7 @@ index 40729fb8b5..f107fa0756 100644
          std::vector<u8> cert_chain(*size);
          if (!m_reader->Read(partition.offset + *address, *size, cert_chain.data()))
 diff --git a/Source/Core/DiscIO/WIABlob.cpp b/Source/Core/DiscIO/WIABlob.cpp
-index 3f7b274ca8..b035a20ffc 100644
+index 6259f61c4f..99ad856a14 100644
 --- a/Source/Core/DiscIO/WIABlob.cpp
 +++ b/Source/Core/DiscIO/WIABlob.cpp
 @@ -88,6 +88,12 @@ WIARVZFileReader<RVZ>::WIARVZFileReader(File::DirectIOFile file, const std::stri

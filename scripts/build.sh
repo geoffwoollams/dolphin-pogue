@@ -35,8 +35,8 @@ for arch; do
             -DCMAKE_C_FLAGS=-ffile-prefix-map=$PWD/= -DCMAKE_CXX_FLAGS=-ffile-prefix-map=$PWD/= \
             -DUSE_SYSTEM_LIBS=OFF -DUSE_SYSTEM_ICONV=ON -DENABLE_QT=OFF -DENABLE_NOGUI=OFF -DENABLE_CLI_TOOL=OFF -DENABLE_TESTS=OFF \
             -DENABLE_LLVM=OFF -DUSE_UPNP=OFF -DUSE_DISCORD_PRESENCE=OFF -DUSE_MGBA=OFF -DUSE_RETRO_ACHIEVEMENTS=OFF -DENABLE_AUTOUPDATE=OFF \
-            -DENABLE_ANALYTICS=OFF -DENCODE_FRAMEDUMPS=OFF -DENABLE_SDL=OFF -DENABLE_EVDEV=OFF -DENABLE_HWDB=OFF -DENABLE_ALSA=OFF -DENABLE_CUBEB=OFF \
-            -DENABLE_PULSEAUDIO=OFF -DFRONT=$PWD/src -DPOGUE_OVERLAY=$PWD/upstream/pogue-overlay -DDOLPHIN_POGUE_VERSION=$version $options > $out/cmake.log 2>&1 || { tail -40 $out/cmake.log; exit 1; }
+            -DENABLE_ANALYTICS=OFF -DENCODE_FRAMEDUMPS=OFF -DENABLE_SDL=OFF -DENABLE_EVDEV=OFF -DENABLE_HWDB=OFF -DENABLE_CUBEB=OFF \
+            -DFRONT=$PWD/src -DPOGUE_OVERLAY=$PWD/upstream/pogue-overlay -DDOLPHIN_POGUE_VERSION=$version $options > $out/cmake.log 2>&1 || { tail -40 $out/cmake.log; exit 1; }
         nice ninja -k ${KEEP:-1} -j ${JOBS:-6} -C $out ${TARGET:-dolphin-pogue}
         llvm-strip-21 -o $program $out/Binaries/dolphin-pogue"
     ls -l $program

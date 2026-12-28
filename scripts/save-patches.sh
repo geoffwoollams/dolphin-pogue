@@ -20,7 +20,7 @@ save 01-build.patch CMakeLists.txt CMake Source/CMakeLists.txt $C/Common/CMakeLi
 save 02-picture.patch $C/VideoCommon $C/Core/HW/CPU.cpp $C/Core/HW/CPU.h
 save 03-vulkan.patch $C/VideoBackends/Vulkan
 save 04-sound.patch $C/AudioCommon
-save 05-states.patch $C/Core/State.cpp
+save 05-states.patch $C/Core/State.cpp $C/Core/State.h
 save 06-memory-card.patch $C/Core/HW/GCMemcard
 save 07-network-adapter.patch $C/Core/HW/EXI
 save 08-wii.patch $C/Core/IOS $C/Core/HW/WiimoteReal $C/Core/WiiRoot.cpp

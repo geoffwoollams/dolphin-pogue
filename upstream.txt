@@ -2,7 +2,7 @@
 # .gitignore's way of writing, and the cheats in Dolphin's Data/Sys/GameSettings, which scripts/game-settings.py takes out.
 # patches/ go over a copy when it is built. .git* isn't in any of them, as those files would steer this repository's git.
 # scripts/update-source.sh writes the folder from this file, and the commits here.
-dolphin https://github.com/dolphin-emu/dolphin.git 3a5b3743b18da3e8f04cbc44f20dc50fbd3a9ef3
+dolphin https://github.com/dolphin-emu/dolphin.git 66e461847b41a53e2d8804d6672d61c356ea96af
     # its own interface, tools and updater, other systems, tests
     /*.md
     !/Readme.md

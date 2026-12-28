@@ -206,10 +206,18 @@ index 129f7a2308..cef12973fc 100644
  
    constexpr formatter() : EnumFormatter(names) {}
 diff --git a/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.cpp b/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.cpp
-index f1aa756fa7..9dbcfa4b0c 100644
+index b65a7ea11e..f0711c984c 100644
 --- a/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.cpp
 +++ b/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.cpp
-@@ -64,6 +64,9 @@ CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type) : IEXIDevic
+@@ -19,6 +19,7 @@
+ #include "Core/HW/EXI/EXI.h"
+ #include "Core/HW/Memmap.h"
+ #include "Core/PowerPC/PowerPC.h"
++#include "Core/State.h"
+ #include "Core/System.h"
+ 
+ namespace ExpansionInterface
+@@ -89,6 +90,9 @@ CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type) : IEXIDevic
      m_network_interface = std::make_unique<IPCBBAInterface>(this);
      INFO_LOG_FMT(SP1, "Created IPC-based network interface.");
      break;
@@ -219,7 +227,26 @@ index f1aa756fa7..9dbcfa4b0c 100644
    case BBADeviceType::XLINK:
      // TODO start BBA with network link down, bring it up after "connected" response from XLink
  
-@@ -643,7 +646,7 @@ bool CEXIETHERNET::RecvHandlePacket()
+@@ -287,6 +291,18 @@ void CEXIETHERNET::DMARead(u32 addr, u32 size)
+ 
+ void CEXIETHERNET::DoState(PointerWrap& p)
+ {
++  if (p.IsReadMode() && State::LoadingVersion() < 193)
++  {
++    // Until then both were smaller, and the interrupts weren't in it: they stay as they are.
++    constexpr u32 OLD_TXFIFO_SIZE = 1518;
++    constexpr u32 OLD_MEM_SIZE = BBA_NUM_PAGES * BBA_PAGE_SIZE;
++    std::memset(tx_fifo.get(), 0, BBA_TXFIFO_SIZE);
++    std::memset(mBbaMem.get(), 0, BBA_MEM_SIZE);
++    p.DoArray(tx_fifo.get(), OLD_TXFIFO_SIZE);
++    p.DoArray(mBbaMem.get(), OLD_MEM_SIZE);
++    return;
++  }
++
+   p.DoArray(tx_fifo.get(), BBA_TXFIFO_SIZE);
+   p.DoArray(mBbaMem.get(), BBA_MEM_SIZE);
+ 
+@@ -677,7 +693,7 @@ bool CEXIETHERNET::RecvHandlePacket()
      mBbaMem[BBA_IR] |= INT_R;
  
      exi_status.interrupt |= exi_status.TRANSFER;
@@ -229,10 +256,10 @@ index f1aa756fa7..9dbcfa4b0c 100644
    else
    {
 diff --git a/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.h b/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.h
-index 59fabfafd1..defee44628 100644
+index 5c137e3839..94cac2887c 100644
 --- a/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.h
 +++ b/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.h
-@@ -213,6 +213,7 @@ enum class BBADeviceType
+@@ -214,6 +214,7 @@ enum class BBADeviceType
    TAPSERVER,
    BuiltIn,
    IPC,
@@ -240,7 +267,7 @@ index 59fabfafd1..defee44628 100644
  };
  
  class CEXIETHERNET : public IEXIDevice
-@@ -229,6 +230,10 @@ public:
+@@ -230,6 +231,10 @@ public:
    void DMARead(u32 addr, u32 size) override;
    void DoState(PointerWrap& p) override;
  
@@ -251,7 +278,7 @@ index 59fabfafd1..defee44628 100644
  private:
    struct
    {
-@@ -514,6 +519,27 @@ private:
+@@ -500,6 +505,27 @@ private:
  #endif
    };
  

@@ -1,8 +1,8 @@
 diff --git a/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp b/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp
-index 79129b3a92..2b4edd794f 100644
+index 8f2dff9aca..f63ed1c865 100644
 --- a/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp
 +++ b/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp
-@@ -714,8 +714,7 @@ void WiimoteScanner::ThreadFunc()
+@@ -682,8 +682,7 @@ void WiimoteScanner::ThreadFunc()
        auto results =
            should_perform_inquiry ? backend->FindNewWiimotes() : backend->FindAttachedWiimotes();
        {
@@ -12,7 +12,7 @@ index 79129b3a92..2b4edd794f 100644
          for (auto& wiimote : results.wii_remotes)
          {
            {
-@@ -727,6 +726,7 @@ void WiimoteScanner::ThreadFunc()
+@@ -695,6 +694,7 @@ void WiimoteScanner::ThreadFunc()
            g_controller_interface.PlatformPopulateDevices([] { ProcessWiimotePool(); });
          }
  
@@ -20,7 +20,7 @@ index 79129b3a92..2b4edd794f 100644
          for (auto& bboard : results.balance_boards)
          {
            {
-@@ -883,7 +883,8 @@ int Wiimote::GetIndex() const
+@@ -845,7 +845,8 @@ int Wiimote::GetIndex() const
  // config dialog calls this when some settings change
  void Initialize(::Wiimote::InitializeMode init_mode)
  {
@@ -30,7 +30,7 @@ index 79129b3a92..2b4edd794f 100644
    {
      s_wiimote_scanner.StartThread();
    }
-@@ -1037,9 +1038,8 @@ bool IsKnownDeviceId(const USBUtils::DeviceInfo& device_info)
+@@ -999,9 +1000,8 @@ bool IsKnownDeviceId(const USBUtils::DeviceInfo& device_info)
  
  void HandleWiimoteSourceChange(unsigned int index)
  {
@@ -41,7 +41,7 @@ index 79129b3a92..2b4edd794f 100644
      const Core::CPUThreadGuard guard(Core::System::GetInstance());
      auto removed_wiimote = std::move(g_wiimotes[index]);
  
-@@ -1050,6 +1050,7 @@ void HandleWiimoteSourceChange(unsigned int index)
+@@ -1012,6 +1012,7 @@ void HandleWiimoteSourceChange(unsigned int index)
      if (removed_wiimote != nullptr && !is_balance_board)
        AddWiimoteToPool(std::move(removed_wiimote));
    }

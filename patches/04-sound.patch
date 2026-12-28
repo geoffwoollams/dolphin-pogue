@@ -1,5 +1,5 @@
 diff --git a/Source/Core/AudioCommon/AudioCommon.cpp b/Source/Core/AudioCommon/AudioCommon.cpp
-index 73e1094a69..9f2ea7c64a 100644
+index 6560f41c4f..09e34bfd08 100644
 --- a/Source/Core/AudioCommon/AudioCommon.cpp
 +++ b/Source/Core/AudioCommon/AudioCommon.cpp
 @@ -3,6 +3,8 @@
@@ -11,7 +11,7 @@ index 73e1094a69..9f2ea7c64a 100644
  #include <fmt/chrono.h>
  #include <fmt/format.h>
  
-@@ -48,7 +50,7 @@ static std::unique_ptr<SoundStream> CreateSoundStreamForBackend(std::string_view
+@@ -42,7 +44,7 @@ static std::unique_ptr<SoundStream> CreateSoundStreamForBackend(std::string_view
  void InitSoundStream(Core::System& system)
  {
    std::string backend = Config::Get(Config::MAIN_AUDIO_BACKEND);

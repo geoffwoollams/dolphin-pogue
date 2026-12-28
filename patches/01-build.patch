@@ -1,5 +1,5 @@
 diff --git a/CMake/ScmRevGen.cmake b/CMake/ScmRevGen.cmake
-index 2ac54c921a..6299b86135 100644
+index 23e7a6d2e3..0582c44a79 100644
 --- a/CMake/ScmRevGen.cmake
 +++ b/CMake/ScmRevGen.cmake
 @@ -70,6 +70,3 @@ if(APPLE)
@@ -10,10 +10,10 @@ index 2ac54c921a..6299b86135 100644
 -  configure_source_file("Flatpak/org.DolphinEmu.dolphin-emu.metainfo.xml")
 -endif()
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5ea7f8e112..dc142891b4 100644
+index f07f69765f..fe7f3e711e 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -505,7 +505,6 @@ if(ENABLE_X11)
+@@ -503,7 +503,6 @@ if(ENABLE_X11)
      if(XRANDR_FOUND)
        add_definitions(-DHAVE_XRANDR=1)
      endif()
@@ -21,7 +21,7 @@ index 5ea7f8e112..dc142891b4 100644
      message(STATUS "X11 support enabled")
    else()
      message(WARNING "X11 support enabled but not found. This build will not support X11.")
-@@ -573,13 +572,6 @@ if(ENABLE_EVDEV)
+@@ -571,13 +570,6 @@ if(ENABLE_EVDEV)
    endif()
  endif()
  
@@ -35,7 +35,7 @@ index 5ea7f8e112..dc142891b4 100644
  if(ENABLE_ANALYTICS)
    message(STATUS "Enabling analytics collection (subject to end-user opt-in)")
    add_definitions(-DUSE_ANALYTICS=1)
-@@ -720,8 +712,6 @@ endif()
+@@ -716,8 +708,6 @@ endif()
  
  dolphin_find_optional_system_library(MBEDTLS Externals/mbedtls 2.28)
  
@@ -44,20 +44,20 @@ index 5ea7f8e112..dc142891b4 100644
  if(NOT ANDROID)
    dolphin_find_optional_system_library(HIDAPI Externals/hidapi)
  endif()
-@@ -761,12 +751,6 @@ endif()
+@@ -757,12 +747,6 @@ endif()
  
- add_subdirectory(Externals/watcher)
+ dolphin_add_bundled_library(watcher Externals/watcher)
  
 -# Any other platform or BSD is currently unsupported by cpp-ipc
 -if(WIN32 OR LINUX OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD" OR CMAKE_SYSTEM_NAME STREQUAL "QNX")
--  add_subdirectory(Externals/cpp-ipc)
+-  dolphin_add_bundled_library(cpp-ipc Externals/cpp-ipc)
 -  add_definitions(-DHAVE_CPPIPC)
 -endif()
 -
  ########################################
  # Pre-build events: Define configuration variables and write SCM info header
  #
-@@ -787,13 +771,6 @@ if(APPLE)
+@@ -783,13 +767,6 @@ if(APPLE)
    endif()
  endif()
  
@@ -71,7 +71,7 @@ index 5ea7f8e112..dc142891b4 100644
  find_package(Git)
  if(NOT GIT_FOUND)
    set(GIT_EXECUTABLE "")
-@@ -832,57 +809,6 @@ endif()
+@@ -828,57 +805,6 @@ endif()
  #
  add_subdirectory(Source)
  
@@ -133,7 +133,7 @@ index 5ea7f8e112..dc142891b4 100644
 +add_subdirectory(${FRONT} front)
 +
 diff --git a/Source/CMakeLists.txt b/Source/CMakeLists.txt
-index 5a65524555..54a796ed07 100644
+index cdfabd36c8..d972bf06a8 100644
 --- a/Source/CMakeLists.txt
 +++ b/Source/CMakeLists.txt
 @@ -1,3 +1,6 @@
@@ -144,10 +144,10 @@ index 5a65524555..54a796ed07 100644
  if(DOLPHIN_CXX_FLAGS)
    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${DOLPHIN_CXX_FLAGS}")
 diff --git a/Source/Core/Common/CMakeLists.txt b/Source/Core/Common/CMakeLists.txt
-index 97d8ad8f14..2ea419b31e 100644
+index 1526eed264..27829a6d74 100644
 --- a/Source/Core/Common/CMakeLists.txt
 +++ b/Source/Core/Common/CMakeLists.txt
-@@ -187,7 +187,6 @@ PUBLIC
+@@ -189,7 +189,6 @@ PUBLIC
    sfml-network
  
  PRIVATE
@@ -156,10 +156,10 @@ index 97d8ad8f14..2ea419b31e 100644
    spng::spng
    watcher
 diff --git a/Source/Core/Common/FileUtil.cpp b/Source/Core/Common/FileUtil.cpp
-index 053614f31f..b3b7de5f54 100644
+index 50d6b036f4..c226c04c4e 100644
 --- a/Source/Core/Common/FileUtil.cpp
 +++ b/Source/Core/Common/FileUtil.cpp
-@@ -759,7 +759,7 @@ std::string GetExeDirectory()
+@@ -764,7 +764,7 @@ std::string GetExeDirectory()
  
  static std::string CreateSysDirectoryPath()
  {
@@ -169,10 +169,10 @@ index 053614f31f..b3b7de5f54 100644
  #define SYSDATA_DIR "Contents/Resources/" SYS_FOLDER_NAME
  #else
 diff --git a/Source/Core/Common/HttpRequest.cpp b/Source/Core/Common/HttpRequest.cpp
-index 94a466434a..2b9cb5eae3 100644
+index 6581faf045..2b9cb5eae3 100644
 --- a/Source/Core/Common/HttpRequest.cpp
 +++ b/Source/Core/Common/HttpRequest.cpp
-@@ -1,55 +1,17 @@
+@@ -1,114 +1,17 @@
  // Copyright 2017 Dolphin Emulator Project
  // SPDX-License-Identifier: GPL-2.0-or-later
  
@@ -180,6 +180,7 @@ index 94a466434a..2b9cb5eae3 100644
 -
 -#include <chrono>
 -#include <cstddef>
+-#include <filesystem>
 -#include <mutex>
 -
 -#include <curl/curl.h>
@@ -192,6 +193,64 @@ index 94a466434a..2b9cb5eae3 100644
  
  namespace Common
  {
+-namespace
+-{
+-void ConfigureCAPath(CURL* curl)
+-{
+-  // Windows and macOS have a built-in CA.
+-  // BSDs should be properly determined at build time.
+-#if defined(__linux__)
+-  static const auto ca_option = [&] -> std::optional<std::pair<CURLoption, const char*>> {
+-    std::error_code ec;
+-
+-    char* ca_info{};
+-    curl_easy_getinfo(curl, CURLINFO_CAINFO, &ca_info);
+-    if (ca_info && std::filesystem::is_regular_file(ca_info, ec))
+-      return std::nullopt;  // Build time determined bundle appears valid.
+-
+-    char* ca_path{};
+-    curl_easy_getinfo(curl, CURLINFO_CAPATH, &ca_path);
+-    if (ca_path && std::filesystem::is_directory(ca_path, ec))
+-      return std::nullopt;  // Build time determined path appears valid.
+-
+-    // This list comes from Curl's CMakeLists.txt
+-    // Curl searches it at build time.
+-    // We search it at run time to handle AppImage builds running on different distros.
+-    static constexpr std::array ca_bundle_paths{
+-        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+-        "/etc/ssl/certs/ca-certificates.crt",
+-        "/etc/pki/tls/certs/ca-bundle.crt",
+-        "/usr/share/ssl/certs/ca-bundle.crt",
+-        "/usr/local/share/certs/ca-root-nss.crt",
+-        "/etc/ssl/cert.pem",
+-    };
+-
+-    for (const char* const path : ca_bundle_paths)
+-    {
+-      if (std::filesystem::is_regular_file(path, ec))
+-      {
+-        NOTICE_LOG_FMT(COMMON, "Found CA bundle: {}", path);
+-        return std::pair{CURLOPT_CAINFO, path};
+-      }
+-    }
+-
+-    const char* const certs_path = "/etc/ssl/certs";
+-    if (std::filesystem::is_directory(certs_path, ec))
+-    {
+-      NOTICE_LOG_FMT(COMMON, "Found CA path: {}", certs_path);
+-      return std::pair{CURLOPT_CAPATH, certs_path};
+-    }
+-
+-    ERROR_LOG_FMT(COMMON, "Could not find CA bundle or path.");
+-    return std::nullopt;
+-  }();
+-
+-  if (ca_option.has_value())
+-    curl_easy_setopt(curl, std::get<CURLoption>(*ca_option), std::get<const char*>(*ca_option));
+-#endif
+-}
+-}  // namespace
+-
  class HttpRequest::Impl final
  {
 -public:
@@ -231,7 +290,7 @@ index 94a466434a..2b9cb5eae3 100644
  {
  }
  
-@@ -57,254 +19,53 @@ HttpRequest::~HttpRequest() = default;
+@@ -116,256 +19,53 @@ HttpRequest::~HttpRequest() = default;
  
  bool HttpRequest::IsValid() const
  {
@@ -248,16 +307,16 @@ index 94a466434a..2b9cb5eae3 100644
  void HttpRequest::UseIPv4()
  {
 -  m_impl->UseIPv4();
- }
- 
--void HttpRequest::FollowRedirects(long max)
-+void HttpRequest::FollowRedirects(long)
- {
--  m_impl->FollowRedirects(max);
 -}
 -
--std::string HttpRequest::EscapeComponent(const std::string& string)
+-void HttpRequest::FollowRedirects(long max)
 -{
+-  m_impl->FollowRedirects(max);
+ }
+ 
+-std::string HttpRequest::EscapeComponent(const std::string& string)
++void HttpRequest::FollowRedirects(long)
+ {
 -  return m_impl->EscapeComponent(string);
  }
  
@@ -296,16 +355,20 @@ index 94a466434a..2b9cb5eae3 100644
 -  // Abort if callback isn't true
 -  return !impl->m_callback(static_cast<s64>(dltotal), static_cast<s64>(dlnow),
 -                           static_cast<s64>(ultotal), static_cast<s64>(ulnow));
--}
--
++  return 0;
+ }
+ 
 -HttpRequest::Impl::Impl(std::chrono::milliseconds timeout_ms, ProgressCallback callback)
 -    : m_callback(std::move(callback))
--{
++std::string HttpRequest::EscapeComponent(const std::string&)
+ {
 -  std::call_once(s_curl_was_initialized, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
 -
 -  m_curl.reset(curl_easy_init());
 -  if (!m_curl)
 -    return;
+-
+-  ConfigureCAPath(m_curl.get());
 -
 -  curl_easy_setopt(m_curl.get(), CURLOPT_NOPROGRESS, m_callback == nullptr);
 -
@@ -328,12 +391,10 @@ index 94a466434a..2b9cb5eae3 100644
 -      m_curl.get(), CURLOPT_LOW_SPEED_TIME,
 -      static_cast<long>(std::chrono::duration_cast<std::chrono::seconds>(timeout_ms).count()));
 -  curl_easy_setopt(m_curl.get(), CURLOPT_LOW_SPEED_LIMIT, 1);
-+  return 0;
- }
- 
+-}
+-
 -bool HttpRequest::Impl::IsValid() const
-+std::string HttpRequest::EscapeComponent(const std::string&)
- {
+-{
 -  return m_curl != nullptr;
 -}
 -
@@ -502,7 +563,7 @@ index 94a466434a..2b9cb5eae3 100644
  }
  }  // namespace Common
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
-index 56c8dba3de..e06f6c4c64 100644
+index 93102fa0b9..fd35765277 100644
 --- a/Source/Core/Core/CMakeLists.txt
 +++ b/Source/Core/Core/CMakeLists.txt
 @@ -192,6 +192,7 @@ add_library(core
@@ -513,14 +574,12 @@ index 56c8dba3de..e06f6c4c64 100644
    HW/EXI/BBA/BuiltIn.h
    HW/EXI/Modem/TAPServerModem.cpp
    HW/EXI/EXI_Channel.cpp
-@@ -452,16 +453,8 @@ add_library(core
+@@ -452,14 +453,6 @@ add_library(core
    IOS/USB/Bluetooth/WiimoteHIDAttr.h
    IOS/USB/Common.cpp
    IOS/USB/Common.h
 -  IOS/USB/Emulated/Infinity.cpp
 -  IOS/USB/Emulated/Infinity.h
-   IOS/USB/Emulated/Microphone.cpp
-   IOS/USB/Emulated/Microphone.h
 -  IOS/USB/Emulated/Skylanders/Skylander.cpp
 -  IOS/USB/Emulated/Skylanders/Skylander.h
 -  IOS/USB/Emulated/Skylanders/SkylanderCrypto.cpp
@@ -530,18 +589,18 @@ index 56c8dba3de..e06f6c4c64 100644
    IOS/USB/Emulated/WiiSpeak.cpp
    IOS/USB/Emulated/WiiSpeak.h
    IOS/USB/Emulated/LogitechMic.cpp
-@@ -590,20 +583,6 @@ add_library(core
+@@ -588,20 +581,6 @@ add_library(core
    WiiUtils.h
  )
  
 -add_custom_command(
 -  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/AchievementApprovedHash.h
 -  COMMAND ${CMAKE_COMMAND}
--          -DJSON_FILE=${CMAKE_SOURCE_DIR}/Data/Sys/ApprovedInis.json
+-          -DJSON_FILE=${PROJECT_SOURCE_DIR}/Data/Sys/ApprovedInis.json
 -          -DTEMPLATE_FILE=${CMAKE_CURRENT_SOURCE_DIR}/AchievementApprovedHash.h.in
 -          -DOUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/AchievementApprovedHash.h
--          -P ${CMAKE_SOURCE_DIR}/CMake/GenerateAchievementHash.cmake
--  DEPENDS ${CMAKE_SOURCE_DIR}/Data/Sys/ApprovedInis.json
+-          -P ${PROJECT_SOURCE_DIR}/CMake/GenerateAchievementHash.cmake
+-  DEPENDS ${PROJECT_SOURCE_DIR}/Data/Sys/ApprovedInis.json
 -          ${CMAKE_CURRENT_SOURCE_DIR}/AchievementApprovedHash.h.in
 -  COMMENT "Generating AchievementApprovedHash.h"
 -)
@@ -551,7 +610,7 @@ index 56c8dba3de..e06f6c4c64 100644
  if(_M_X86_64)
    target_sources(core PRIVATE
      DSP/Jit/x64/DSPEmitter.cpp
-@@ -807,7 +786,8 @@ if(LINUX)
+@@ -804,7 +783,8 @@ if(LINUX)
          HW/WiimoteReal/IOLinux.cpp
          HW/WiimoteReal/IOLinux.h
        )

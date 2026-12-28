@@ -22,10 +22,10 @@ def check(good, what):
         print("FAILED: network:", what, flush=True)
 
 
-def start(name, game, *options, **more):
+def start(name, game, *options, script="300 menu\n", **more):
     folder = f"{work}/{name}"
-    os.makedirs(folder)
-    with open(f"{folder}/script", "w") as file: file.write("300 menu\n")
+    os.makedirs(folder, exist_ok=True)
+    with open(f"{folder}/script", "w") as file: file.write(script)
     env = dict(os.environ, SDL_AUDIO_DRIVER="dummy", HOME=folder, XDG_CONFIG_HOME=folder, XDG_CACHE_HOME=f"{work}/cache",
                DOLPHIN_POGUE_DATA=f"{folder}/data", DOLPHIN_POGUE_SCRIPT=f"{folder}/script", **more)
     return subprocess.Popen([program, "launch", f"{discs}/lan/{game}/game.iso", "--windowed", *options], env=env,
@@ -152,9 +152,43 @@ together = {f"together-{number}": number for number in (1, 2, 3)}
 for name, number in together.items(): copies[name] = start(name, str(number))
 check(until(lambda: all_hear(together, 100), 90), f"all who start at once play together: {[heard(name)[2] for name in together]}")
 for name in together: copies[name].terminate()
+# States that were saved with the adapter in use go on, also those of a version that kept the adapter in another way: the consoles then find
+# each other. One of a version that isn't known is refused, and stays
+pair = {"kept-1": 1, "kept-2": 2}
+until(lambda: all(copies[name].poll() is not None for name in together), 15)
+for name, number in pair.items():
+    copies[name] = start(name, str(number), script="400 save 1\n")
+    check(until(lambda: "state 1: saved" in log(name), 60), f"{name}: a state is saved")
+    copies[name].terminate()
+    until(lambda: copies[name].poll() is not None, 15)
+here = os.path.dirname(os.path.abspath(__file__))
+state = "data/states/GTLE01/slot1.state"
+for version in 192, 193:
+    for name, number in pair.items():
+        new = f"{name}-{version}"
+        os.makedirs(os.path.dirname(f"{work}/{new}/{state}"))
+        made = subprocess.run([sys.executable, "-I", f"{here}/old_state.py", f"{work}/{name}/{state}", f"{work}/{new}/{state}", str(version)], capture_output=True, text=True)
+        check(made.returncode == 0, f"{new}: {made.stderr}")
+        copies[new] = start(new, str(number), "--state", "1")
+    again = {f"{name}-{version}": number for name, number in pair.items()}
+    check(until(lambda: all_hear(again, 100), 60), f"states of version {version} go on together: {[heard(name)[2] for name in again]}")
+    for name in again:
+        check(heard(name)[1] == 0 and "a broken page" not in log(name), f"{name}: {heard(name)[1]} frames were spoilt")
+        check("test: started" not in log(name), f"{name}: goes on in the middle")
+        copies[name].terminate()
+    until(lambda: all(copies[name].poll() is not None for name in again), 15)
+for version in 191, 194:
+    name = f"kept-{version}"
+    os.makedirs(os.path.dirname(f"{work}/{name}/{state}"))
+    subprocess.run([sys.executable, "-I", f"{here}/old_state.py", f"{work}/kept-1/{state}", f"{work}/{name}/{state}", str(version)])
+    with open(f"{work}/{name}/{state}", "rb") as file: whole = file.read()
+    copies[name] = start(name, "1", script="60 load 1\n240 quit\n")
+    check(until(lambda: copies[name].poll() is not None, 60) and copies[name].poll() == 0, f"{name}: the game goes on: {copies[name].poll()}")
+    check("error state 1: not loaded" in log(name), f"{name}: refused")
+    with open(f"{work}/{name}/{state}", "rb") as file: check(file.read() == whole, f"{name}: the state stays")
 for name, copy in copies.items():
     check(until(lambda: copy.poll() is not None, 15) and copy.poll() == 0, f"{name}: ends with {copy.poll()}")
     if copy.poll() is None: copy.kill()
     check("core alert" not in log(name), f"{name}: the core complains")
-    check("error" not in log(name).replace("core error", "") or name == "", f"{name}: " + next((l for l in log(name).split("\n") if l.startswith("error")), "an error"))
+    check("error" not in log(name).replace("core error", "") or name in ("kept-191", "kept-194"), f"{name}: " + next((l for l in log(name).split("\n") if l.startswith("error")), "an error"))
 print(passed, failed)

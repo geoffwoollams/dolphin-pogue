@@ -1,5 +1,5 @@
 diff --git a/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.cpp b/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.cpp
-index 1a8644b81a..d637997bc5 100644
+index 1a8644b81a..43080a1325 100644
 --- a/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.cpp
 +++ b/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.cpp
 @@ -3,7 +3,10 @@
