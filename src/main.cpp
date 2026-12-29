@@ -6,6 +6,8 @@
 #include "saves.h"
 #include "settings.h"
 
+#include "pogue_update.h"
+
 #include <csignal>
 #include <cstdlib>
 #include <cstdio>
@@ -26,7 +28,8 @@ static constexpr char USAGE[] =
   "      --state N            goes on from the saved state N\n"
   "      --windowed           starts in a window rather than full screen\n"
   "      --set NAME=VALUE     a setting\n"
-  "  dolphin-pogue version\n";
+  "  dolphin-pogue version\n"
+  "  dolphin-pogue update                   gets the newest release and puts it in this one's place\n";
 
 static int Usage()
 {
@@ -88,6 +91,13 @@ static int Main(int argc, char** argv)
   {
     std::puts(DOLPHIN_POGUE_VERSION);
     return 0;
+  }
+  if (command == "update" && argc == 2)
+  {
+    PogueUpdate update{};
+    update.name = "dolphin-pogue";
+    update.version = DOLPHIN_POGUE_VERSION;
+    return pogue_update(&update);
   }
   if (command == "info" && rest.size() == 1) return PrintGames(rest[0], icons);
   if (command == "saves" && rest.size() == 1) return PrintSaves(rest[0]);

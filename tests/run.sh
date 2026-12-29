@@ -79,6 +79,10 @@ print(struct.unpack(">II", open(sys.argv[1], "rb").read()[16:24]))' "$work/icons
     "$program" controllers > "$work/controllers.json"; is controllers "$(json "$work/controllers.json" 'type(d).__name__')" list
     "$program" saves "$game" > "$work/saves.json"; is saves "$(json "$work/saves.json" d)" "{'saves': ['cards/GTSE01'], 'shared': False}"
     "$program" saves "$game" --set memory_card=shared > "$work/saves.json"; is "shared saves" "$(json "$work/saves.json" d)" "{'saves': ['cards/shared'], 'shared': True}"
+    "$program" update now 2> /dev/null; is "update takes nothing else" $? 2
+    mkdir -p "$work/pogue/a/runtime"; cp "$program" "$work/pogue/a/runtime/dolphin-pogue"
+    is "update of Pogue's own copy" "$("$work/pogue/a/runtime/dolphin-pogue" update 2>&1; echo $?)" "dolphin-pogue: this one belongs to Pogue, which updates it
+1"
     "$program" nonsense 2> /dev/null; is "a command that isn't one" $? 2
     "$program" launch 2> /dev/null; is "launch without a game" $? 2
     local setting

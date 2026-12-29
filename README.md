@@ -20,6 +20,9 @@ dolphin-pogue launch "My Game.rvz" --set resolution=2
 It plays disc images (`.iso`, `.gcm`, `.rvz`, `.wia`, `.wbfs`, `.ciso`, `.gcz`), `.wad` and `.dol` files, and finds the other discs of a game by
 itself when they are beside the first. `dolphin-pogue` alone lists the commands and options, and `dolphin-pogue settings` the settings.
 
+`dolphin-pogue update` gets the newest release and puts it in place of this one; saves, states and settings stay. Pogue updates
+the copy it has by itself.
+
 The menu (save and load state, change disc, Wii controller, volume, screenshot, quit) opens with View+B on a controller or Shift+Esc. F11
 or Alt+Enter goes in and out of full screen.
 
@@ -33,7 +36,8 @@ Memory cards, saves, states and `log.txt` live in `~/.local/share/pogue/runnerda
 
 ## Compared to Dolphin
 
-- A game starts from one command, straight into its own window, and no online service is contacted.
+- A game starts from one command, straight into its own window, and no online service is contacted, except by
+  `dolphin-pogue update`.
 - GameCube games with a LAN mode find the other computers by themselves, on a local network or a VPN.
 - With Vulkan, a new shader doesn't stop the picture on a graphics card, integrated ones too: a general one draws until it is ready.
 - A memory card or saved state is whole on the disk before it replaces the old one, and a damaged card is kept aside.
