@@ -11,7 +11,7 @@ echo "What is in dolphin-pogue besides its own code, and the licences it comes u
 
 dolphin-pogue's own work is under the GPL 3.0 or later (LICENSE) and has an attribution that must be kept (NOTICE). It is made from
 Dolphin (https://dolphin-emu.org), Copyright Dolphin Emulator Project, under the GPL 2.0 or later. Its source
-is dolphin-pogue-$1-source.tar.xz in the same release: its own, Dolphin's, and that of the libraries below, with the scripts that
+is dolphin-pogue-source.tar.xz in the same release: its own, Dolphin's, and that of the libraries below, with the scripts that
 build it.
 
 The second text is Dolphin's own list of what in it came from elsewhere. Some of what it names isn't in dolphin-pogue: Qt, LLVM, mGBA,

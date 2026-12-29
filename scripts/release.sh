@@ -29,7 +29,7 @@ fi
 # The source
 git archive --prefix="dolphin-pogue-$tag/" "$tag" | tar -C "$work/source" -xf -
 echo "$tag" > "$work/source/dolphin-pogue-$tag/VERSION"
-pack "$work/source" "$out/dolphin-pogue-$tag-source.tar.xz"
+pack "$work/source" "$out/dolphin-pogue-source.tar.xz"
 {
     sed -n '1,/^# ---- entries/p' downloads_gamecube.txt
     echo
