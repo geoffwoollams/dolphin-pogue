@@ -233,16 +233,21 @@ part_saves() {
     for ((i = 0; i < 600; ++i)); do grep -qs "first picture" "$work/twice/log.txt" && break; sleep 0.1; done
     DATA=$work/twice play twice-2 "$game" 1 <<< "1 quit"; code twice-2 already-running; wait $!
 }
-within() { # NAME KIND SCRIPT GAME: a test in Python, which ends with how many passed and failed
+within() { # NAME KIND GAME [MORE...]: a test in Python, which ends with how many passed and failed
     mkdir -p "$work/$1"
-    SCREEN=1920x1080 timeout -k 5 400 tests/hidden-desktop.sh "$2" python3 -I "tests/$1.py" "$program" "$3" "$work/$1" > "$work/$1/found" 2>&1
+    SCREEN=1920x1080 timeout -k 5 400 tests/hidden-desktop.sh "$2" python3 -I "tests/$1.py" "$program" "$3" "$work/$1" "${@:4}" > "$work/$1/found" 2>&1
     grep -v '^[0-9]* [0-9]*$' "$work/$1/found"
     read -r passed failed <<< "$(grep '^[0-9]* [0-9]*$' "$work/$1/found" || echo "0 1")"
+}
+# several copies side by side: each made-up controller (pads.c) is for one of them
+part_players() {
+    cc -shared -fPIC -O1 -o "$work/pads.so" tests/pads.c || { bad "tests/pads.c doesn't compile"; return; }
+    VK_DRIVER_FILES=/nonexistent within players x11 "$game" "$work/pads.so"
 }
 part_parent() { VK_DRIVER_FILES=/nonexistent within part x11 "$game"; }
 part_lan() { within lan "${KIND:-wayland}" "$work/discs"; }
 
-parts=("$@"); [ $# -gt 0 ] || parts=(commands starts controllers x11 saves parent lan)
+parts=("$@"); [ $# -gt 0 ] || parts=(commands starts controllers x11 saves parent players lan)
 for each in "${parts[@]}"; do
     { passed=0 failed=0; "part_$each"; echo "$passed $failed" > "$work/$each.count"; } > "$work/$each.log" 2>&1 &
 done

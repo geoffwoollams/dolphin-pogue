@@ -3,6 +3,8 @@
 
 #include "common.h"
 
+#include <pogue_overlay_sdl3.h>
+
 #include <SDL3/SDL.h>
 
 namespace pogue {
@@ -33,6 +35,8 @@ struct Mouse
 
 // Before SDL looks for controllers. From then on it looks at them only in SDL_UpdateJoysticks
 void Prepare();
+// After that, and before SDL looks for controllers. The helper has SDL keep to those that are this copy's now
+void Share(PogueOverlaySDL3* helper);
 void Open(bool rumble, bool motion);
 void Close();
 

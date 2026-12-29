@@ -850,6 +850,7 @@ bool MakeWindow(bool windowed, bool vulkan)
   if (inside && !EnterParent()) return false;
   if (!inside) SDL_SetWindowMinimumSize(r.window, 320, 240);
   r.helper = pogue_overlay_sdl3_attach(r.overlay, r.window);
+  input::Share(r.helper);
   if (windowed && !inside) pogue_overlay_sdl3_set_picture_size(r.helper, width, height);
   SetIcon();
   return true;

@@ -57,6 +57,7 @@ std::map<std::string, int> s_players; // a device's id: its player, from 0
 std::map<SDL_JoystickID, Device> s_devices; // 0: the keyboard
 bool s_only; // the devices of s_players are used, and no others
 bool s_rumble = true, s_motion = false;
+PogueOverlaySDL3* s_helper;
 input::Mouse s_mouse;
 bool s_mouse_known = false;
 
@@ -247,6 +248,8 @@ void SetHints()
 
 void Shake(Device& device, uint16_t strong, uint16_t weak)
 {
+  // (one that another program has now is that one's to shake)
+  if (device.gamepad && !pogue_overlay_sdl3_hears(s_helper, SDL_GetGamepadID(device.gamepad))) strong = weak = 0;
   // The controller stops by itself after a while, should this program be gone
   const uint64_t now = SDL_GetTicks();
   if (strong == device.shake[0] && weak == device.shake[1] && (!(strong | weak) || now - device.shaken_at < 1000)) return;
@@ -317,6 +320,16 @@ void Prepare()
     models += model;
   }
   SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT, models.empty() ? "0x0000/0x0000" : models.c_str());
+}
+
+void Share(PogueOverlaySDL3* helper)
+{
+  s_helper = helper;
+  if (!s_only) return;
+  std::vector<const char*> ids;
+  for (const auto& [id, player] : s_players) ids.push_back(id.c_str());
+  static const char* none;
+  pogue_overlay_sdl3_give(helper, ids.empty() ? &none : ids.data(), int(ids.size()));
 }
 
 void Open(bool rumble, bool motion)
