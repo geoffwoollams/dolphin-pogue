@@ -59,7 +59,9 @@ class Pad:
         os.unlink(f"/sys/class/input/{self.node}/device")
         os.rmdir(f"/sys/class/input/{self.node}")
         self.door.shutdown(socket.SHUT_RDWR)
-        for each in list(self.open): each.shutdown(socket.SHUT_RDWR)
+        for each in list(self.open):
+            try: each.shutdown(socket.SHUT_RDWR)
+            except OSError: pass  # (its program has just let go of it)
         shutil.rmtree(self.place)
 
     def serve(self, door):
