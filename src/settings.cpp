@@ -34,7 +34,7 @@ const std::vector<const char*> SWITCH = {"on", "off"};
 
 const Setting SETTINGS[] = {
   {"resolution", "auto", ONE_OF, {"auto", "1", "2", "3", "4", "5", "6", "7", "8"}, 0, 0,
-   "Times the console's resolution games are drawn at; auto goes by the graphics card and the display"},
+   "Times the console's resolution games are drawn at; auto goes by the graphics card"},
   {"graphics", "auto", ONE_OF, {"auto", "vulkan", "opengl"}, 0, 0, "What draws; auto takes Vulkan where there is a graphics card for it"},
   {"widescreen", "on", ONE_OF, SWITCH, 0, 0, "Wii: the console says the television is 16:9; games that know it fill the picture"},
   {"stretch_3d", "off", ONE_OF, SWITCH, 0, 0, "GameCube: 3D is drawn 16:9 though the game doesn't know it; some things at the edges go missing"},
@@ -84,9 +84,7 @@ int Scale(const Computer& computer)
 {
   const std::string& chosen = Get("resolution");
   if (chosen != "auto") return std::atoi(chosen.c_str());
-  if (computer.memory < 1800) return computer.memory ? 2 : 1;
-  // The console's picture has 528 lines at most. More than the display has can't be seen, only paid for
-  return std::clamp((computer.lines + 400) / 480, 2, computer.memory < 3500 ? 3 : 5);
+  return computer.memory ? 2 : 1;
 }
 
 } // namespace

@@ -13,8 +13,8 @@ int PrintSettings();
 
 // The Wii's number for the player's language
 int Language();
-// Tells Dolphin all of them, before a game starts. `lines` of the display; `memory` of the graphics card in MiB, 0 for a processor's
-struct Computer { int adapter = 0, lines = 1080, memory = 0; bool vulkan = true, software = false; };
+// Tells Dolphin all of them, before a game starts. `memory` of the graphics card in MiB, 0 for a processor's
+struct Computer { int adapter = 0, memory = 0; bool vulkan = true, software = false; };
 void Configure(const Computer& computer);
 
 } // namespace pogue
