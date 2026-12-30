@@ -8,6 +8,9 @@ arm64=1; [ "${1:-}" != --no-arm64 ] || { arm64=; shift; }
 arches="x86_64${arm64:+ aarch64}"
 tag=$1 out=dist/$1
 [ "$(git describe --tags --always --dirty)" = "$tag" ] || { echo "not a clean checkout of $tag" >&2; exit 1; }
+for f in release_deltas.py make_delta.py apply_delta.c pogue_update.c pogue_update.h zstddeclib.c; do
+    [ -e upstream/pogue-overlay/update/$f ] || { echo "upstream/pogue-overlay is too old: it has no update/$f" >&2; exit 1; }
+done
 scripts/prepare.sh
 scripts/build.sh $arches
 tests/run.sh
@@ -38,7 +41,7 @@ pack "$work/source" "$out/dolphin-pogue-source.tar.xz"
         echo "${each%:*} $tag $(sha256sum "$out/$file" | cut -d' ' -f1) 0 https://github.com/geoffwoollams/dolphin-pogue/releases/download/$tag/$file"
     done
 } > "$work/list"
-# the deltas from the release before, and SHA256SUMS
-upstream/pogue-overlay/update/release_deltas.py dolphin-pogue "$tag" "$out" dolphin-pogue-x86_64.tar.xz ${arm64:+dolphin-pogue-aarch64.tar.xz}
+# the deltas from the release before, SHA256SUMS, and the list's lines about what is in each .xz
+upstream/pogue-overlay/update/release_deltas.py dolphin-pogue "$tag" "$out" dolphin-pogue-x86_64.tar.xz ${arm64:+dolphin-pogue-aarch64.tar.xz} --list "$work/list"
 cp "$work/list" downloads_gamecube.txt
 ls -l "$out"
