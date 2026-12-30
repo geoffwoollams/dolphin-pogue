@@ -27,7 +27,7 @@ namespace pogue {
 
 namespace {
 
-constexpr int DEEPEST = 6; // folders in folders that are looked in
+constexpr int DEEPEST = 12; // folders in folders that are looked in
 constexpr uint64_t MOST_BANNER = 16 << 20;
 
 const char* RegionName(DiscIO::Region region)

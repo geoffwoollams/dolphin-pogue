@@ -13,7 +13,7 @@ namespace pogue {
 
 namespace {
 
-constexpr int DEEPEST = 6; // folders in folders that are looked in
+constexpr int DEEPEST = 12; // folders in folders that are looked in
 
 struct Item
 {
