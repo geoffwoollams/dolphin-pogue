@@ -20,6 +20,10 @@ dolphin-pogue launch "My Game.rvz" --set resolution=2
 It plays disc images (`.iso`, `.gcm`, `.rvz`, `.wia`, `.wbfs`, `.ciso`, `.gcz`), `.wad` and `.dol` files, and finds the other discs of a game by
 itself when they are beside the first. `dolphin-pogue` alone lists the commands and options, and `dolphin-pogue settings` the settings.
 
+Downloadable content for Wii games, as `.wad` files, is used from where it is, and never changed: `--content PATH` when a game is
+started, for a file or a folder with several. `dolphin-pogue content list PATH` says what is there, and with `--game GAME` whether it fits
+that game. In Pogue, drop the files on the window.
+
 `dolphin-pogue update` gets the newest release and puts it in place of this one; saves, states and settings stay. Pogue updates
 the copy it has by itself.
 

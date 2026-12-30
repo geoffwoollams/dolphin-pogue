@@ -6,9 +6,9 @@ cd "$(dirname "$0")/.." || exit 1
 work=$PWD/build/${WORK:-tests} program=${DOLPHIN_POGUE:-$PWD/dist/dolphin-pogue}
 rm -rf "${work:?}"; mkdir -p "$work/discs"
 export LAN_TEST_TAILSCALE=/nonexistent # not this computer's
-python3 tests/images.py "$work/discs" || exit 1
+python3 tests/images.py "$work/discs" "$work/extras" || exit 1
 mkdir -p "$work/discs/none"
-before=$(cd "$work/discs" && find . | sort | xargs -d '\n' stat -c '%n %s %Y' | sha256sum)
+before=$(cd "$work" && find discs extras | sort | xargs -d '\n' stat -c '%n %s %Y' | sha256sum)
 passed=0 failed=0
 ok() { passed=$((passed + 1)); }
 bad() { failed=$((failed + 1)); echo "FAILED: $1"; }
@@ -19,8 +19,9 @@ d = json.load(open(sys.argv[1]))
 print(eval(sys.argv[2]))' "$1" "$2" 2>&1 | tail -1; }
 export DOLPHIN_POGUE_DATA=$work/commands
 info() { # PATH EXPRESSION EXPECTED
-    timeout 60 "$program" info "$work/discs/$1" --icons "$work/icons" > "$work/info.json" 2> /dev/null
-    is "info $1: $2" "$(json "$work/info.json" "$2")" "$3"
+    local out=$work/info-$BASHPID.json
+    timeout 60 "$program" info "$work/discs/$1" --icons "$work/icons" > "$out" 2> /dev/null
+    is "info $1: $2" "$(json "$out" "$2")" "$3"
 }
 play() { # NAME PATH EXPECTED-STATUS [OPTION...] < SCRIPT, whose @ is the test's own folder
     local name=$1 path=$2 status=$3; shift 3
@@ -249,14 +250,49 @@ part_players() {
     VK_DRIVER_FILES=/nonexistent within players x11 "$game" "$work/pads.so"
 }
 part_parent() { VK_DRIVER_FILES=/nonexistent within part x11 "$game"; }
+# downloadable content stays where it is
+part_content() {
+    local each words title="$work/discs/title/Test Title.wad"
+    listed() { # PATH EXPRESSION EXPECTED [GAME]
+        timeout 60 "$program" content list "$work/extras/$1" ${4:+--game "$4"} > "$work/listed.json" 2> /dev/null
+        is "content list $1: $2" "$(json "$work/listed.json" "$2")" "$3"
+    }
+    local all='[(x["kind"], x["title_id"], x["games"], x["whole"], x["fits"], x["why"]) for x in d]'
+    listed content.wad "$all" "[('dlc', 'wTSE', ['WTSE'], True, 'yes', '')]" "$title"
+    listed content.wad 'd[0]["name"], d[0]["fits"], d[0]["path"].endswith("/extras/content.wad"), d[0]["size"] > 70000' "('content', 'unknown', True, True)"
+    listed content.wad "$all" "[('dlc', 'wTSE', ['WTSE'], True, 'no', 'another-game')]" "$game"
+    listed more '[(x["title_id"], x["games"], x["fits"]) for x in d]' "[('wTSE', ['WTSE'], 'yes'), ('wTXE', ['WTXE'], 'no'), ('sZCE', ['SZCE', 'SZAE', 'SZBE'], 'no')]" "$title"
+    listed odd '[(x["title_id"], x["whole"]) for x in d]' "[('wTSE', False)]"
+    for each in ../discs nothing-here; do listed $each d "[]"; done
+    "$program" content nonsense "$work/extras" 2> /dev/null; is "content takes nothing else" $? 2
+    info ../extras/more d "[]"; info ../extras/content.wad 'd["error"]["code"]' not-a-game
+    info title 'd[0]["name"], d[0]["id"], d[0]["system"]' "('Test Title', 'WTSE01', 'wii')"
+    words="tickets 1,parts 3,opened 1,shared part opened 1,wrong at the start 0,wrong in the middle 0,wrong at the end 0,wrong in the shared part 0,written 0,removed 0,files 4,shop 1,"
+    heard() { sed -n 's/.*OSREPORT.*content: \([a-z ]* -\?[0-9]*\).*/\1/p' "$work/$1/data/log.txt" | grep -v again | tr '\n' ','; }
+    play content "$title" 0 --content "$work/extras/content.wad" --content "$work/extras/more" --content "$work/nowhere" --content "$work/extras/odd/cut.wad" <<< "150 save 1
+250 load 1
+400 shot @1.png
+410 quit"
+    is "what the game found" "$(heard content)" "$words"
+    red content 1; log content "^state 1: loaded"; log content "wrong again 0"
+    is "read again, wrong" "$(grep -c 'wrong again -\?[1-9]' "$work/content/data/log.txt")" 0
+    log content "nothing at .*nowhere"; log content "left out, as there is a newer edition"; log content "left out, as it is damaged"; log content "left out, as it belongs to another game"
+    is "nothing is copied" "$(find "$work/content/data/nand" -path '*00010005*' | wc -l)" 0
+    # without it: the game starts, and a state from before is loaded
+    mkdir -p "$work/content-away"; cp -r "$work/content/data" "$work/content-away/"
+    play content-away "$title" 0 <<< "60 load 1
+260 shot @1.png
+270 quit"
+    red content-away 1; log content-away "content: opened 0"
+}
 part_lan() { within lan "${KIND:-wayland}" "$work/discs"; }
 
-parts=("$@"); [ $# -gt 0 ] || parts=(commands starts controllers x11 saves parent players lan)
+parts=("$@"); [ $# -gt 0 ] || parts=(commands content starts controllers x11 saves parent players lan)
 for each in "${parts[@]}"; do
     { passed=0 failed=0; "part_$each"; echo "$passed $failed" > "$work/$each.count"; } > "$work/$each.log" 2>&1 &
 done
 wait
-after=$(cd "$work/discs" && find . | sort | xargs -d '\n' stat -c '%n %s %Y' | sha256sum)
+after=$(cd "$work" && find discs extras | sort | xargs -d '\n' stat -c '%n %s %Y' | sha256sum)
 is "nothing written beside the discs" "$after" "$before"
 for each in "${parts[@]}"; do
     cat "$work/$each.log"

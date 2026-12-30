@@ -1,6 +1,7 @@
 #include "discs.h"
 
 #include "banner.h"
+#include "content.h"
 #include "core.h"
 #include "settings.h"
 
@@ -50,6 +51,8 @@ std::string Plain(const std::string& text)
   return start == out.npos ? "" : out.substr(start, out.find_last_not_of(' ') + 1 - start);
 }
 
+} // namespace
+
 std::string NameOf(const DiscIO::Volume& volume)
 {
   for (const auto& names : {volume.GetLongNames(), volume.GetShortNames()})
@@ -63,6 +66,8 @@ std::string NameOf(const DiscIO::Volume& volume)
   const std::string name = Plain(volume.GetInternalName());
   return ValidUtf8(name) ? name : "";
 }
+
+namespace {
 
 // Where the last file of a folder ends on the disc
 uint64_t EndOf(const DiscIO::FileInfo& folder)
@@ -154,6 +159,11 @@ std::optional<Game> ReadGame(const fs::path& path, bool banner, Problem* problem
   game.region = RegionName(volume->GetRegion());
   game.revision = volume->GetRevision().value_or(0);
   game.title = volume->GetTitleID().value_or(0);
+  if (game.kind == Kind::TITLE && IsContent(game.title))
+  {
+    *problem = {"not-a-game", "it belongs to a game, and is none itself: " + shown};
+    return {};
+  }
   game.numbers = {volume->GetDiscNumber().value_or(0) + 1};
   const bool good = game.kind == Kind::DISC ? Whole(*volume) : game.title && !volume->GetContent(0).empty();
   if (!good || game.id.empty())
@@ -231,7 +241,11 @@ void Search(const fs::path& folder, int depth, bool banners, std::vector<Game>* 
   std::sort(files.begin(), files.end());
   std::sort(folders.begin(), folders.end());
   for (const fs::path& file : files)
-    if (auto game = ReadGame(file, banners, problem)) games->push_back(std::move(*game));
+  {
+    Problem why;
+    if (auto game = ReadGame(file, banners, &why)) games->push_back(std::move(*game));
+    else if (why.code != "not-a-game" || Lower(file.extension().string()) != ".wad") *problem = why;
+  }
   if (depth < DEEPEST)
     for (const fs::path& each : folders) Search(each, depth + 1, banners, games, problem);
 }

@@ -2,6 +2,7 @@
 
 #include "core.h"
 #include "discs.h"
+#include "content.h"
 #include "draw.h"
 #include "gpu.h"
 #include "host.h"
@@ -1004,6 +1005,7 @@ int Play(const Launch& launch)
   computer.vulkan = vulkan, computer.software = card.software, computer.adapter = card.number, computer.memory = card.memory;
   Configure(computer);
   UseSaves(r.game, r.data);
+  UseContent(launch.content, r.game);
   Log("graphics: %s, %s, %d MiB of its own, %d times the resolution", vulkan ? "Vulkan" : "OpenGL", card.name.c_str(), card.memory,
       Config::Get(Config::GFX_EFB_SCALE));
   Config::SetBase(Config::MAIN_AUDIO_VOLUME, StoredVolume());

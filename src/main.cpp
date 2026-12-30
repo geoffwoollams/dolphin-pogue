@@ -1,6 +1,7 @@
 // dolphin-pogue: Dolphin's GameCube and Wii in a window of its own, for Pogue to run games with.
 #include "common.h"
 #include "discs.h"
+#include "content.h"
 #include "game.h"
 #include "input.h"
 #include "saves.h"
@@ -21,11 +22,14 @@ static constexpr char USAGE[] =
   "  dolphin-pogue saves PATH                   where the saves of the game at PATH are, as JSON\n"
   "  dolphin-pogue settings                     what --set takes, as JSON\n"
   "  dolphin-pogue controllers                  the controllers plugged in, as JSON\n"
+  "  dolphin-pogue content list PATH [--game GAME]\n"
+  "                                             the downloadable content at PATH, as JSON\n"
   "  dolphin-pogue launch PATH [OPTION...]      runs a game until it is closed\n"
   "      --title NAME         the window's title\n"
   "      --player DEVICE=N    gives a controller's id, or keyboard, to player N; the rest are player 1's\n"
   "      --only-players       the rest are nobody's: this copy ignores them, the keyboard and mouse included\n"
   "      --state N            goes on from the saved state N\n"
+  "      --content PATH       downloadable content, used from where it is; more than one can be given\n"
   "      --windowed           starts in a window rather than full screen\n"
   "      --set NAME=VALUE     a setting\n"
   "  dolphin-pogue version\n"
@@ -41,6 +45,11 @@ static int Main(int argc, char** argv)
 {
   if (argc < 2) return Usage();
   const std::string command = argv[1];
+  if (command == "content")
+  {
+    const int status = Content(std::vector<std::string>(argv + 2, argv + argc));
+    return status < 0 ? Usage() : status;
+  }
   Launch launch;
   std::vector<std::string> rest;
   std::string icons;
@@ -71,6 +80,7 @@ static int Main(int argc, char** argv)
     }
     else if (command != "launch") return Usage();
     else if (arg == "--title") launch.title = value;
+    else if (arg == "--content") launch.content.push_back(value);
     else if (arg == "--player")
     {
       if (!AddPlayer(value)) return Fail("bad-player", "--player takes DEVICE=N, with N from 1 to 4, not " + value);

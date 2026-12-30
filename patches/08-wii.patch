@@ -72,6 +72,508 @@ index 5366444e88..4b30bac6e8 100644
      }
      else
      {
+diff --git a/Source/Core/Core/IOS/ES/NandUtils.cpp b/Source/Core/Core/IOS/ES/NandUtils.cpp
+index 9215d93fd9..88f734f995 100644
+--- a/Source/Core/Core/IOS/ES/NandUtils.cpp
++++ b/Source/Core/Core/IOS/ES/NandUtils.cpp
+@@ -18,6 +18,7 @@
+ #include "Common/StringUtil.h"
+ #include "Core/IOS/ES/Formats.h"
+ #include "Core/IOS/FS/FileSystemProxy.h"
++#include "Core/IOS/FS/HostBackend/LooseTitles.h"
+ #include "Core/IOS/Uids.h"
+ 
+ namespace IOS::HLE
+@@ -394,7 +395,9 @@ std::string ESCore::GetContentPath(const u64 title_id, const ES::Content& conten
+   {
+     ES::SharedContentMap content_map{m_ios.GetFSCore()};
+     ticks.Add(content_map.GetTicks());
+-    return content_map.GetFilenameFromSHA1(content.sha1).value_or("");
++    // The player's own content has it beside the others (LooseTitles.h)
++    const std::string own = fmt::format("{}/{:08x}.app", Common::GetTitleContentPath(title_id), content.id);
++    return content_map.GetFilenameFromSHA1(content.sha1).value_or(FS::FindLoose(own) ? own : "");
+   }
+   return fmt::format("{}/{:08x}.app", Common::GetTitleContentPath(title_id), content.id);
+ }
+diff --git a/Source/Core/Core/IOS/FS/HostBackend/FS.cpp b/Source/Core/Core/IOS/FS/HostBackend/FS.cpp
+index 3026b293f9..112bf096b8 100644
+--- a/Source/Core/Core/IOS/FS/HostBackend/FS.cpp
++++ b/Source/Core/Core/IOS/FS/HostBackend/FS.cpp
+@@ -51,6 +51,12 @@ HostFileSystem::HostFilename HostFileSystem::BuildFilename(const std::string& wi
+   return HostFilename{m_root_path, false};
+ }
+ 
++const LooseFile* HostFileSystem::FindLooseOnly(const std::string& wii_path) const
++{
++  const LooseFile* loose = FindLoose(wii_path);
++  return loose && !File::Exists(BuildFilename(wii_path).host_path) ? loose : nullptr;
++}
++
+ namespace
+ {
+ struct SerializedFstEntry
+@@ -241,10 +247,11 @@ HostFileSystem::FstEntry* HostFileSystem::GetFstEntryForPath(const std::string&
+ 
+   auto host_file = BuildFilename(path);
+   const File::FileInfo host_file_info{host_file.host_path};
+-  if (!host_file_info.Exists())
++  const LooseFile* loose = host_file_info.Exists() ? nullptr : FindLoose(path);
++  if (!host_file_info.Exists() && !loose)
+     return nullptr;
+ 
+-  FstEntry* entry = host_file.is_redirect ? &m_redirect_fst : &m_root_entry;
++  FstEntry* entry = host_file.is_redirect || loose ? &m_redirect_fst : &m_root_entry;
+   std::string complete_path = "";
+   for (const std::string& component : SplitString(std::string(path.substr(1)), '/'))
+   {
+@@ -267,7 +274,7 @@ HostFileSystem::FstEntry* HostFileSystem::GetFstEntryForPath(const std::string&
+     }
+   }
+ 
+-  entry->data.is_file = host_file_info.IsFile();
++  entry->data.is_file = loose ? loose->is_file : host_file_info.IsFile();
+   if (entry->data.is_file && !entry->children.empty())
+   {
+     WARN_LOG_FMT(IOS_FS, "{} is a file but also has children; clearing children", path);
+@@ -352,7 +359,14 @@ void HostFileSystem::DoState(PointerWrap& p)
+     p.Do(handle.wii_path);
+     p.Do(handle.file_offset);
+     if (handle.opened)
+-      handle.host_file = OpenHostFile(BuildFilename(handle.wii_path).host_path);
++    {
++      handle.loose = FindLooseOnly(handle.wii_path);
++      const std::string host_path = BuildFilename(handle.wii_path).host_path;
++      if (!handle.loose && File::Exists(host_path))
++        handle.host_file = OpenHostFile(host_path);
++      else if (!handle.loose)
++        ERROR_LOG_FMT(IOS_FS, "{} was open in the state, and isn't there", handle.wii_path);
++    }
+   }
+ }
+ 
+@@ -393,8 +407,15 @@ ResultCode HostFileSystem::CreateFileOrDirectory(Uid uid, Gid gid, const std::st
+   if (!parent->CheckPermission(uid, gid, Mode::Write))
+     return ResultCode::AccessDenied;
+ 
+-  if (File::Exists(host_path))
++  const LooseFile* loose = FindLoose(path);
++  if (File::Exists(host_path) || (loose && !loose->gives_way))
+     return ResultCode::AlreadyExists;
++  // (it may be in a folder that only the player's own content has made so far)
++  if (FindLooseOnly(split_path.parent))
++  {
++    File::CreateFullPath(host_path);
++    parent = GetFstEntryForPath(split_path.parent);
++  }
+ 
+   const bool ok = is_file ? File::CreateEmptyFile(host_path) : File::CreateDir(host_path);
+   if (!ok)
+@@ -587,7 +608,9 @@ Result<std::vector<std::string>> HostFileSystem::ReadDirectory(Uid uid, Gid gid,
+     return std::unexpected{ResultCode::Invalid};
+ 
+   const std::string host_path = BuildFilename(path).host_path;
+-  File::FSTEntry host_entry = File::ScanDirectoryTree(host_path, false);
++  File::FSTEntry host_entry;
++  if (!FindLooseOnly(path))
++    host_entry = File::ScanDirectoryTree(host_path, false);
+   FixupDirectoryEntries(&host_entry, path == "/");
+ 
+   // Sort files according to their order in the FST tree (issue 10234).
+@@ -621,6 +644,11 @@ Result<std::vector<std::string>> HostFileSystem::ReadDirectory(Uid uid, Gid gid,
+   std::vector<std::string> output;
+   for (const File::FSTEntry& child : host_entry.children)
+     output.emplace_back(child.virtualName);
++  for (const std::string& name : ListLoose(path))
++  {
++    if (std::ranges::find(output, name) == output.end())
++      output.push_back(name);
++  }
+   return output;
+ }
+ 
+@@ -649,7 +677,8 @@ Result<Metadata> HostFileSystem::GetMetadata(Uid uid, Gid gid, const std::string
+     return std::unexpected{ResultCode::NotFound};
+ 
+   Metadata metadata = entry->data;
+-  metadata.size = File::GetSize(BuildFilename(path).host_path);
++  const LooseFile* loose = FindLooseOnly(path);
++  metadata.size = loose ? loose->size : File::GetSize(BuildFilename(path).host_path);
+   return metadata;
+ }
+ 
+@@ -668,6 +697,9 @@ ResultCode HostFileSystem::SetMetadata(Uid caller_uid, const std::string& path,
+   if (caller_uid != 0 && uid != entry->data.uid)
+     return ResultCode::AccessDenied;
+ 
++  if (FindLooseOnly(path))
++    return ResultCode::Success;
++
+   const bool is_empty = File::GetSize(BuildFilename(path).host_path) == 0;
+   if (entry->data.uid != uid && entry->data.is_file && !is_empty)
+     return ResultCode::FileNotEmpty;
+@@ -737,6 +769,27 @@ HostFileSystem::GetExtendedDirectoryStats(const std::string& wii_path)
+   ExtendedDirectoryStats stats{};
+   std::string path(BuildFilename(wii_path).host_path);
+   File::FileInfo info(path);
++  if (const LooseFile* loose = info.Exists() ? nullptr : FindLoose(wii_path))
++  {
++    if (loose->is_file)
++      return std::unexpected{ResultCode::Invalid};
++    const auto add = [&stats](const auto& self, const std::string& folder) -> void {
++      ++stats.used_inodes;
++      for (const std::string& name : ListLoose(folder))
++      {
++        const LooseFile* each = FindLoose(folder + '/' + name);
++        if (!each->is_file)
++        {
++          self(self, folder + '/' + name);
++          continue;
++        }
++        ++stats.used_inodes;
++        stats.used_clusters += Common::DivideRoundingUp(each->size, CLUSTER_SIZE);
++      }
++    };
++    add(add, wii_path);
++    return stats;
++  }
+   if (!info.Exists())
+   {
+     return std::unexpected{ResultCode::NotFound};
+diff --git a/Source/Core/Core/IOS/FS/HostBackend/FS.h b/Source/Core/Core/IOS/FS/HostBackend/FS.h
+index c54c17bcb4..701ce91fb1 100644
+--- a/Source/Core/Core/IOS/FS/HostBackend/FS.h
++++ b/Source/Core/Core/IOS/FS/HostBackend/FS.h
+@@ -12,6 +12,7 @@
+ #include "Common/CommonTypes.h"
+ #include "Common/IOFile.h"
+ #include "Core/IOS/FS/FileSystem.h"
++#include "Core/IOS/FS/HostBackend/LooseTitles.h"
+ 
+ namespace IOS::HLE::FS
+ {
+@@ -79,6 +80,9 @@ private:
+     Mode mode = Mode::None;
+     std::string wii_path;
+     std::shared_ptr<File::IOFile> host_file;
++    const LooseFile* loose = nullptr;  // Open instead of host_file
++    bool IsOpen() const { return loose || (host_file && host_file->IsOpen()); }
++    u64 GetSize() const { return loose ? loose->size : host_file->GetSize(); }
+     u32 file_offset = 0;
+   };
+   Handle* AssignFreeHandle();
+@@ -91,6 +95,8 @@ private:
+     bool is_redirect;
+   };
+   HostFilename BuildFilename(const std::string& wii_path) const;
++  /// The player's own content at this path, where the storage itself has nothing (LooseTitles.h).
++  const LooseFile* FindLooseOnly(const std::string& wii_path) const;
+   std::shared_ptr<File::IOFile> OpenHostFile(const std::string& host_path);
+ 
+   ResultCode CreateFileOrDirectory(Uid uid, Gid gid, const std::string& path,
+diff --git a/Source/Core/Core/IOS/FS/HostBackend/File.cpp b/Source/Core/Core/IOS/FS/HostBackend/File.cpp
+index 5ae6d3cc32..f90c4f779e 100644
+--- a/Source/Core/Core/IOS/FS/HostBackend/File.cpp
++++ b/Source/Core/Core/IOS/FS/HostBackend/File.cpp
+@@ -81,6 +81,20 @@ Result<FileHandle> HostFileSystem::OpenFile(Uid, Gid, const std::string& path, M
+   if (!handle)
+     return std::unexpected{ResultCode::NoFreeHandle};
+ 
++  if (const LooseFile* loose = FindLooseOnly(path))
++  {
++    *handle = Handle{};
++    if (!loose->is_file)
++      return std::unexpected{ResultCode::Invalid};
++    if ((u8(mode) & u8(Mode::Write)) != 0)
++      return std::unexpected{ResultCode::AccessDenied};
++    handle->opened = true;
++    handle->loose = loose;
++    handle->wii_path = path;
++    handle->mode = mode;
++    return FileHandle{this, ConvertHandleToFd(handle)};
++  }
++
+   const std::string host_path = BuildFilename(path).host_path;
+   if (File::IsDirectory(host_path))
+   {
+@@ -122,17 +136,26 @@ ResultCode HostFileSystem::Close(Fd fd)
+ Result<u32> HostFileSystem::ReadBytesFromFile(Fd fd, u8* ptr, u32 count)
+ {
+   Handle* handle = GetHandleFromFd(fd);
+-  if (!handle || !handle->host_file->IsOpen())
++  if (!handle || !handle->IsOpen())
+     return std::unexpected{ResultCode::Invalid};
+ 
+   if ((u8(handle->mode) & u8(Mode::Read)) == 0)
+     return std::unexpected{ResultCode::AccessDenied};
+ 
+-  const u32 file_size = static_cast<u32>(handle->host_file->GetSize());
++  const u32 file_size = static_cast<u32>(handle->GetSize());
+   // IOS has this check in the read request handler.
+   if (count + handle->file_offset > file_size)
+     count = file_size - handle->file_offset;
+ 
++  if (handle->loose)
++  {
++    const std::optional<u32> read = ReadLoose(*handle->loose, handle->file_offset, ptr, count);
++    if (!read)
++      return std::unexpected{ResultCode::AccessDenied};
++    handle->file_offset += *read;
++    return *read;
++  }
++
+   // File might be opened twice, need to seek before we read
+   handle->host_file->Seek(handle->file_offset, File::SeekOrigin::Begin);
+   const u32 actually_read = static_cast<u32>(fread(ptr, 1, count, handle->host_file->GetHandle()));
+@@ -149,10 +172,10 @@ Result<u32> HostFileSystem::ReadBytesFromFile(Fd fd, u8* ptr, u32 count)
+ Result<u32> HostFileSystem::WriteBytesToFile(Fd fd, const u8* ptr, u32 count)
+ {
+   Handle* handle = GetHandleFromFd(fd);
+-  if (!handle || !handle->host_file->IsOpen())
++  if (!handle || !handle->IsOpen())
+     return std::unexpected{ResultCode::Invalid};
+ 
+-  if ((u8(handle->mode) & u8(Mode::Write)) == 0)
++  if ((u8(handle->mode) & u8(Mode::Write)) == 0 || handle->loose)
+     return std::unexpected{ResultCode::AccessDenied};
+ 
+   // File might be opened twice, need to seek before we read
+@@ -167,7 +190,7 @@ Result<u32> HostFileSystem::WriteBytesToFile(Fd fd, const u8* ptr, u32 count)
+ Result<u32> HostFileSystem::SeekFile(Fd fd, std::uint32_t offset, SeekMode mode)
+ {
+   Handle* handle = GetHandleFromFd(fd);
+-  if (!handle || !handle->host_file->IsOpen())
++  if (!handle || !handle->IsOpen())
+     return std::unexpected{ResultCode::Invalid};
+ 
+   u32 new_position = 0;
+@@ -180,14 +203,14 @@ Result<u32> HostFileSystem::SeekFile(Fd fd, std::uint32_t offset, SeekMode mode)
+     new_position = handle->file_offset + offset;
+     break;
+   case SeekMode::End:
+-    new_position = handle->host_file->GetSize() + offset;
++    new_position = handle->GetSize() + offset;
+     break;
+   default:
+     return std::unexpected{ResultCode::Invalid};
+   }
+ 
+   // This differs from POSIX behaviour which allows seeking past the end of the file.
+-  if (handle->host_file->GetSize() < new_position)
++  if (handle->GetSize() < new_position)
+     return std::unexpected{ResultCode::Invalid};
+ 
+   handle->file_offset = new_position;
+@@ -197,11 +220,11 @@ Result<u32> HostFileSystem::SeekFile(Fd fd, std::uint32_t offset, SeekMode mode)
+ Result<FileStatus> HostFileSystem::GetFileStatus(Fd fd)
+ {
+   const Handle* handle = GetHandleFromFd(fd);
+-  if (!handle || !handle->host_file->IsOpen())
++  if (!handle || !handle->IsOpen())
+     return std::unexpected{ResultCode::Invalid};
+ 
+   FileStatus status;
+-  status.size = handle->host_file->GetSize();
++  status.size = handle->GetSize();
+   status.offset = handle->file_offset;
+   return status;
+ }
+diff --git a/Source/Core/Core/IOS/FS/HostBackend/LooseTitles.cpp b/Source/Core/Core/IOS/FS/HostBackend/LooseTitles.cpp
+new file mode 100644
+index 0000000000..061652b8c6
+--- /dev/null
++++ b/Source/Core/Core/IOS/FS/HostBackend/LooseTitles.cpp
+@@ -0,0 +1,149 @@
++// Part of dolphin-pogue, for Dolphin.
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "Core/IOS/FS/HostBackend/LooseTitles.h"
++
++#include <algorithm>
++#include <array>
++#include <cstring>
++#include <map>
++#include <memory>
++
++#include <fmt/format.h>
++
++#include "Common/Align.h"
++#include "Common/Crypto/AES.h"
++#include "Common/NandPaths.h"
++#include "Core/IOS/ES/Formats.h"
++#include "DiscIO/Blob.h"
++#include "DiscIO/VolumeWad.h"
++
++namespace IOS::HLE::FS
++{
++struct LooseWad
++{
++  std::unique_ptr<DiscIO::BlobReader> file;
++  std::unique_ptr<Common::AES::Context> key;
++};
++
++static std::map<std::string, LooseFile> s_files;
++static std::vector<LooseWad> s_wads;
++
++// With the folders it is in
++static void Put(const std::string& path, LooseFile file)
++{
++  for (size_t slash = path.find('/', 1); slash != path.npos; slash = path.find('/', slash + 1))
++    s_files.try_emplace(path.substr(0, slash));
++  file.is_file = true;
++  s_files.try_emplace(path, std::move(file));
++}
++
++static void PutData(const std::string& path, std::vector<u8> data)
++{
++  LooseFile file;
++  file.size = data.size();
++  file.data = std::move(data);
++  Put(path, std::move(file));
++}
++
++bool AddLooseTitle(const std::string& wad_path)
++{
++  LooseWad wad;
++  const std::unique_ptr<DiscIO::VolumeWAD> volume = DiscIO::CreateWAD(wad_path);
++  wad.file = DiscIO::CreateBlobReader(wad_path);
++  if (!volume || !wad.file || !volume->GetTMD().IsValid() || !volume->GetTicket().IsValid())
++    return false;
++  const ES::TMDReader& tmd = volume->GetTMD();
++  const ES::TicketReader ticket = volume->GetTicketWithFixedCommonKey();
++  const u64 title = tmd.GetTitleId();
++  wad.key = Common::AES::CreateContextDecrypt(ticket.GetTitleKey().data());
++
++  PutData(Common::GetTicketFileName(title), ticket.GetBytes());
++  PutData(Common::GetTMDFileName(title), tmd.GetBytes());
++  // Some games want to know that the shop was there before they look for content
++  for (const char* path : {"/shared2/ec/shopsetu.log", "/shared2/succession/shop.log"})
++  {
++    PutData(path, std::vector<u8>(32));
++    s_files[path].gives_way = true;
++  }
++
++  const std::vector<ES::Content> contents = tmd.GetContents();
++  const std::vector<u64> offsets = volume->GetContentOffsets();
++  const u64 end = volume->GetRawSize();
++  for (size_t i = 0; i < contents.size(); ++i)
++  {
++    const u64 stored = Common::AlignUp(contents[i].size, 16);
++    if (stored > end || offsets[i] > end - stored)
++      continue;
++    LooseFile file;
++    file.size = contents[i].size;
++    file.wad = int(s_wads.size());
++    file.offset = offsets[i];
++    file.index = contents[i].index;
++    Put(fmt::format("{}/{:08x}.app", Common::GetTitleContentPath(title), contents[i].id), std::move(file));
++  }
++  s_wads.push_back(std::move(wad));
++  return true;
++}
++
++const LooseFile* FindLoose(const std::string& path)
++{
++  const auto it = s_files.find(path);
++  return it == s_files.end() ? nullptr : &it->second;
++}
++
++std::vector<std::string> ListLoose(const std::string& path)
++{
++  std::vector<std::string> names;
++  const std::string folder = path.ends_with('/') ? path : path + '/';
++  for (auto it = s_files.lower_bound(folder); it != s_files.end() && it->first.starts_with(folder); ++it)
++  {
++    if (it->first.find('/', folder.size()) == std::string::npos)
++      names.push_back(it->first.substr(folder.size()));
++  }
++  return names;
++}
++
++std::optional<u32> ReadLoose(const LooseFile& file, u32 offset, u8* data, u32 size)
++{
++  if (offset >= file.size)
++    return 0;
++  size = u32(std::min<u64>(size, file.size - offset));
++  if (file.wad < 0)
++  {
++    std::memcpy(data, file.data.data() + offset, size);
++    return size;
++  }
++  // Each 16 bytes are encrypted with the 16 before them, and the first with the content's number
++  constexpr u32 AT_ONCE = 1 << 20;
++  const LooseWad& wad = s_wads[file.wad];
++  DiscIO::BlobReader& blob = *wad.file;
++  std::vector<u8> encrypted, plain;
++  for (u32 done = 0; done < size;)
++  {
++    const u32 from = offset + done, skip = from % 16, start = from - skip;
++    const u32 count = std::min(size - done, AT_ONCE);
++    const u32 length = Common::AlignUp(skip + count, 16u);
++    std::array<u8, 16> iv{};
++    if (start == 0)
++    {
++      iv[0] = u8(file.index >> 8);
++      iv[1] = u8(file.index);
++    }
++    else if (!blob.Read(file.offset + start - 16, 16, iv.data()))
++    {
++      return std::nullopt;
++    }
++    encrypted.resize(length);
++    plain.resize(length);
++    if (!blob.Read(file.offset + start, length, encrypted.data()) ||
++        !wad.key->Crypt(iv.data(), encrypted.data(), plain.data(), length))
++    {
++      return std::nullopt;
++    }
++    std::memcpy(data + done, plain.data() + skip, count);
++    done += count;
++  }
++  return size;
++}
++}  // namespace IOS::HLE::FS
+diff --git a/Source/Core/Core/IOS/FS/HostBackend/LooseTitles.h b/Source/Core/Core/IOS/FS/HostBackend/LooseTitles.h
+new file mode 100644
+index 0000000000..578893e425
+--- /dev/null
++++ b/Source/Core/Core/IOS/FS/HostBackend/LooseTitles.h
+@@ -0,0 +1,36 @@
++// Part of dolphin-pogue, for Dolphin.
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++// Downloadable content that stays in the player's own .wad. The console's storage has its files, and they are only read:
++// what is in the storage itself comes first.
++
++#pragma once
++
++#include <optional>
++#include <string>
++#include <vector>
++
++#include "Common/CommonTypes.h"
++
++namespace IOS::HLE::FS
++{
++struct LooseFile
++{
++  bool is_file = false;
++  bool gives_way = false;  // a real one can be made in its place
++  u64 size = 0;
++  std::vector<u8> data;  // Or, for a file of a .wad:
++  int wad = -1;
++  u64 offset = 0;
++  u16 index = 0;
++};
++
++// Before a game starts. False: it can't be read, or is no content
++bool AddLooseTitle(const std::string& wad_path);
++
++// By the path in the console's storage
++const LooseFile* FindLoose(const std::string& path);
++std::vector<std::string> ListLoose(const std::string& path);
++// How much was read, or nothing if the .wad can't be
++std::optional<u32> ReadLoose(const LooseFile& file, u32 offset, u8* data, u32 size);
++}  // namespace IOS::HLE::FS
 diff --git a/Source/Core/Core/IOS/IOS.cpp b/Source/Core/Core/IOS/IOS.cpp
 index f49b82e0ec..f8646e0466 100644
 --- a/Source/Core/Core/IOS/IOS.cpp

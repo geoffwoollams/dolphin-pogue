@@ -563,7 +563,7 @@ index 6581faf045..2b9cb5eae3 100644
  }
  }  // namespace Common
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
-index 93102fa0b9..fd35765277 100644
+index 93102fa0b9..12584b9987 100644
 --- a/Source/Core/Core/CMakeLists.txt
 +++ b/Source/Core/Core/CMakeLists.txt
 @@ -192,6 +192,7 @@ add_library(core
@@ -574,7 +574,16 @@ index 93102fa0b9..fd35765277 100644
    HW/EXI/BBA/BuiltIn.h
    HW/EXI/Modem/TAPServerModem.cpp
    HW/EXI/EXI_Channel.cpp
-@@ -452,14 +453,6 @@ add_library(core
+@@ -396,6 +397,8 @@ add_library(core
+   IOS/FS/HostBackend/File.cpp
+   IOS/FS/HostBackend/FS.cpp
+   IOS/FS/HostBackend/FS.h
++  IOS/FS/HostBackend/LooseTitles.cpp
++  IOS/FS/HostBackend/LooseTitles.h
+   IOS/IOS.cpp
+   IOS/IOS.h
+   IOS/IOSC.cpp
+@@ -452,14 +455,6 @@ add_library(core
    IOS/USB/Bluetooth/WiimoteHIDAttr.h
    IOS/USB/Common.cpp
    IOS/USB/Common.h
@@ -589,7 +598,7 @@ index 93102fa0b9..fd35765277 100644
    IOS/USB/Emulated/WiiSpeak.cpp
    IOS/USB/Emulated/WiiSpeak.h
    IOS/USB/Emulated/LogitechMic.cpp
-@@ -588,20 +581,6 @@ add_library(core
+@@ -588,20 +583,6 @@ add_library(core
    WiiUtils.h
  )
  
@@ -610,7 +619,7 @@ index 93102fa0b9..fd35765277 100644
  if(_M_X86_64)
    target_sources(core PRIVATE
      DSP/Jit/x64/DSPEmitter.cpp
-@@ -804,7 +783,8 @@ if(LINUX)
+@@ -804,7 +785,8 @@ if(LINUX)
          HW/WiimoteReal/IOLinux.cpp
          HW/WiimoteReal/IOLinux.h
        )

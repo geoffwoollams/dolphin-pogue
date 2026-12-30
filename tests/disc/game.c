@@ -5,11 +5,15 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
 
-enum { CARD = 1, NETWORK = 2 };
+enum { CARD = 1, NETWORK = 2, CONTENT = 4 };
 struct { char mark[8]; u32 does, color, id; } setup __attribute__((section(".setup"))) = {"SETUP!!", 0, 0x515A51F0, 1};
 
 #define R16(a) (*(volatile u16 *)(0xCC000000 + (a)))
+#ifdef WII /* has the serial buses and the controllers elsewhere */
+#define R32(a) (*(volatile u32 *)(((a) < 0x6000 ? 0xCC000000 : 0xCD000000) + (a)))
+#else
 #define R32(a) (*(volatile u32 *)(0xCC000000 + (a)))
+#endif
 
 /* ---- the serial buses: channel, then device */
 static void pick(int channel, int device) { R32(0x6800 + channel * 0x14) = (1u << device) << 7 | 5 << 4; }
@@ -188,6 +192,10 @@ static void net_receive(void)
     }
 }
 
+#ifdef WII
+static void content(void), content_again(void);
+#endif
+
 void _start(void)
 {
     u32 before[4] = {~0u, ~0u, ~0u, ~0u};
@@ -198,6 +206,9 @@ void _start(void)
     R32(0x6438) = 0x80000000;
     R32(0x6430) = 0x00F702F0;
     if (setup.does & CARD) card();
+#ifdef WII
+    if (setup.does & CONTENT) content();
+#endif
     if (setup.does & NETWORK) network = net_open();
     for (u32 count = 0;; ++count)
     {
@@ -226,6 +237,9 @@ void _start(void)
                 say();
             }
         }
+#ifdef WII
+        if (setup.does & CONTENT && count % 60 == 59) content_again();
+#endif
         if (count % 300 == 299) put("frame "), number(count + 1), say();
     }
 }

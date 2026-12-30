@@ -3,6 +3,8 @@
 
 #include "common.h"
 
+namespace DiscIO { class Volume; }
+
 namespace pogue {
 
 struct Image
@@ -31,6 +33,8 @@ struct Game
 
 struct Problem { std::string code, message; };
 
+// In the player's language if it has that; may be empty
+std::string NameOf(const DiscIO::Volume& volume);
 // Several discs of one game are one. Empty: `problem` says why
 std::vector<Game> FindGames(const std::string& path, bool banners, Problem* problem);
 // The game a file is of, with its other discs beside it; `first`: which of them the file is
