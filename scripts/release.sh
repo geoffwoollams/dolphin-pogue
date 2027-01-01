@@ -12,6 +12,9 @@ tag=$1 out=dist/$1
 upstream/pogue-overlay/update/release_deltas.py --check || exit 1
 scripts/prepare.sh
 scripts/build.sh $arches
+# for resolving crash reports later
+scripts/keep-unstripped.sh "$tag" build/release/Binaries/dolphin-pogue=dolphin-pogue=dist/dolphin-pogue \
+    ${arm64:+build/release-aarch64/Binaries/dolphin-pogue=aarch64/dolphin-pogue=dist/dolphin-pogue-aarch64}
 tests/run.sh
 [ -z "$arm64" ] || tests/aarch64.sh
 work=$(mktemp -d)
