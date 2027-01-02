@@ -299,5 +299,10 @@ for each in "${parts[@]}"; do
     read -r p f < "$work/$each.count" || f=1
     passed=$((passed + p)) failed=$((failed + f))
 done
+# The picture of the window and what the desktop knows it by
+mkdir -p "$work/icon"
+env -u VK_DRIVER_FILES HOME="$work/icon" XDG_CONFIG_HOME="$work/icon" XDG_CACHE_HOME="$work/icon/cache" SDL_AUDIO_DRIVER=dummy DOLPHIN_POGUE_DATA="$work/icon/data" \
+    timeout -k 5 $((400 * ${slower:-1})) tests/hidden-desktop.sh x11 python3 -I tests/icon.py "$program" launch "$game" --windowed
+case $? in 0) ok ;; 77) echo "(not tried: the window's picture or what the desktop knows it by, which needs an X server with xprop and xwininfo)" ;; *) bad "the window's picture or what the desktop knows it by" ;; esac
 echo "$passed passed, $failed failed"
 [ $failed = 0 ]
