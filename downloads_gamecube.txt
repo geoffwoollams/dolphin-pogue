@@ -12,4 +12,5 @@
 #
 # ---- entries
 
-runtime dolphin-pogue2 e13b30c19e26151e964cc767b98271291b3cd14e66e1175d71367930b8df106d 0 https://github.com/geoffwoollams/dolphin-pogue/releases/download/dolphin-pogue2/dolphin-pogue-x86_64.tar.xz
+runtime dolphin-pogue3 aca00230701cd84f304754bef4657340c78009d826274680b2491324207741b8 0 https://github.com/geoffwoollams/dolphin-pogue/releases/download/dolphin-pogue3/dolphin-pogue-x86_64.tar.xz
+#contents aca00230701cd84f304754bef4657340c78009d826274680b2491324207741b8 2d96d51351f4cd60161ad782bf1c5a38f219aba884285b4d3613856486836ee1
